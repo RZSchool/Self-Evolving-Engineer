@@ -4,9 +4,9 @@
 
 ## Current Stage
 
-SEE-006 Action Plan Layer.
+SEE-007 static three-column workbench prototype.
 
-SEE-001 and SEE-002 are complete.
+SEE-001 through SEE-007 are complete.
 
 ## Product Definition
 
@@ -202,6 +202,32 @@ Boundaries preserved:
 - no automatic git commit
 - Dashboard does not execute commands
 
+### SEE-007
+
+Static three-column workbench prototype.
+
+Completed:
+
+- left Local Execution panel
+- center Evidence Workspace panel
+- right Web Model Assistant panel
+- external model links
+- manual workflow guidance
+- dashboard_result layout metadata
+- README update
+- tests
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no embedded model webpages
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:
@@ -241,17 +267,17 @@ Historical rounds must never be overwritten.
 
 ## Next Recommended Stage
 
-SEE-007 can improve local command assistance and review ergonomics.
+SEE-008 can improve static review ergonomics and command confirmation design.
 
 Recommended scope:
 
-- trigger local CLI commands from the dashboard with explicit user confirmation
 - better diff highlighting
 - patch safety check visualization
 - round status flow chart
-- local file open buttons
+- local static UI interaction refinements
+- command confirmation design document
 
-Still forbidden in SEE-007 unless explicitly approved:
+Still forbidden in SEE-008 unless explicitly approved:
 
 - model API integration
 - webpage reading
@@ -266,5 +292,5 @@ Latest known validation:
 
 ```bash
 python -m pytest -q
-53 passed
+59 passed
 ```

@@ -43,16 +43,18 @@ PREVIEW_FILES = {
 TAB_FILES = {
     "Ask": "01_ask_chatgpt.md",
     "Copy To Model": "02_copy_to_model.txt",
-    "Raw Response": "03_model_response_raw.md",
+    "Model Response": "03_model_response_raw.md",
     "Patch": "04_response_patch.diff",
+    "Patch Preview": "patch_preview.md",
     "Git Diff Before": "05_git_diff_before.diff",
     "Git Diff After": "06_git_diff_after.diff",
     "Test Log": "08_test_after.log",
     "Round Report": "09_round_report.md",
+    "Final Report": "__final_report__",
+    "Action Plan JSON": "action_plan.json",
     "Result JSON": "10_result.json",
     "Selected Files": "selected_files.md",
     "Project Tree": "project_tree.txt",
-    "Patch Preview": "patch_preview.md",
     "Action Plan": "action_plan.md",
 }
 
@@ -205,9 +207,11 @@ def _base_style() -> str:
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }
-    .layout { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
-    aside { background: var(--side); border-right: 1px solid var(--line); padding: 20px; position: sticky; top: 0; height: 100vh; overflow: auto; }
-    main { padding: 24px; overflow: auto; }
+    .layout { display: grid; grid-template-columns: minmax(280px, 22vw) minmax(520px, 1fr) minmax(320px, 24vw); min-height: 100vh; min-width: 1120px; }
+    .workbench-panel { padding: 18px; height: 100vh; overflow: auto; }
+    .left-panel { background: var(--side); border-right: 1px solid var(--line); }
+    .center-panel { background: var(--bg); }
+    .right-panel { background: var(--side); border-left: 1px solid var(--line); }
     h1, h2, h3 { margin: 0 0 14px; }
     h1 { font-size: 24px; }
     h2 { font-size: 18px; }
@@ -234,6 +238,8 @@ def _base_style() -> str:
     .tabbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .tabbar .tab-button { width: auto; }
     .empty-steps { line-height: 1.8; }
+    .model-links a { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 8px 0; }
+    ol { padding-left: 22px; line-height: 1.7; }
     """
 
 
@@ -290,6 +296,32 @@ def _render_empty_page() -> str:
 
 def _render_error_page(run_id: str) -> str:
     return _render_message_page("SEE Dashboard - Run Not Found", f"Run not found: {run_id}", "")
+
+
+def _dashboard_metadata() -> dict[str, Any]:
+    return {
+        "layout": "three_column_static_workbench",
+        "left_panel": True,
+        "center_panel": True,
+        "right_panel": True,
+        "web_model_links": True,
+        "executes_local_commands": False,
+        "embeds_model_webpages": False,
+    }
+
+
+def _tab_payload(run_path: Path, round_path: Path, label: str, filename: str) -> dict[str, str]:
+    if filename == "__final_report__":
+        path = run_path / "final_report.md"
+        display_name = "final_report.md"
+    else:
+        path = round_path / filename
+        display_name = filename
+    return {
+        "filename": display_name,
+        "status": "exists" if path.exists() else "missing",
+        "content": _preview(path),
+    }
 
 
 def _render_html(
@@ -368,48 +400,18 @@ def _render_html(
 </head>
 <body>
   <div class="layout">
-    <aside>
-      <h1>SEE Dashboard</h1>
+    <aside class="workbench-panel left-panel">
+      <h1>Local Execution</h1>
       <p class="muted">{_escape(run_id)}</p>
-      <a href="#summary">Project Summary</a>
-      <a href="#timeline">Run Timeline</a>
-      <a href="#packages">Round Package Files</a>
-      <a href="#command-guide">Command Guide</a>
-      <a href="#action-plan">Action Plan</a>
-      <a href="#files">Current Round Files</a>
-      <a href="#patch-preview">Patch Preview</a>
-      <a href="#manual-helper">Manual Model Response Helper</a>
-      <a href="#final-report">Final Report</a>
-      <h2>Rounds</h2>
-      {nav_items}
-    </aside>
-    <main>
       <section class="panel" id="summary">
         <h2>Project Summary</h2>
-        <div class="grid">
-          <div class="kv"><div class="label">Project Name</div>{_escape(config.get("project_name", "Unnamed Project"))}</div>
-          <div class="kv"><div class="label">Project Root</div>{_escape(root)}</div>
-          <div class="kv"><div class="label">Current Run ID</div>{_escape(run_id)}</div>
-          <div class="kv"><div class="label">Current Task</div>{_escape(meta.get("task"))}</div>
-          <div class="kv"><div class="label">Run Status</div>{_escape(meta.get("status"))}</div>
-          <div class="kv"><div class="label">Current Round</div>{_escape(meta.get("current_round"))}</div>
-          <div class="kv"><div class="label">Max Rounds</div>{_escape(meta.get("max_rounds"))}</div>
-        </div>
-      </section>
-      <section class="panel" id="timeline">
-        <h2>Run Timeline</h2>
-        <table>
-          <thead><tr><th>Round</th><th>Status</th><th>Patch Saved</th><th>Patch Applied</th><th>Tests</th><th>Next Action</th></tr></thead>
-          <tbody>{timeline_rows}</tbody>
-        </table>
-      </section>
-      <div id="packages">
-        {''.join(package_sections)}
-      </div>
-      <section class="panel" id="command-guide">
-        <h2>Command Guide</h2>
-        <p class="muted">Copy a suggested command and run it manually in your terminal. This static dashboard never executes local commands.</p>
-        <div id="command-list"></div>
+        <div class="kv"><div class="label">Project Name</div>{_escape(config.get("project_name", "Unnamed Project"))}</div>
+        <div class="kv"><div class="label">Project Root</div>{_escape(root)}</div>
+        <div class="kv"><div class="label">Current Run ID</div>{_escape(run_id)}</div>
+        <div class="kv"><div class="label">Task</div>{_escape(meta.get("task"))}</div>
+        <div class="kv"><div class="label">Run Status</div>{_escape(meta.get("status"))}</div>
+        <div class="kv"><div class="label">Current Round</div>{_escape(meta.get("current_round"))}</div>
+        <div class="kv"><div class="label">Max Rounds</div>{_escape(meta.get("max_rounds"))}</div>
       </section>
       <section class="panel" id="action-plan">
         <div class="panel-title">
@@ -425,15 +427,39 @@ def _render_html(
         <div id="action-command-list"></div>
         <pre id="action-plan-content"></pre>
       </section>
+      <section class="panel" id="command-guide">
+        <h2>Command Guide</h2>
+        <p class="muted">Copy a suggested command and run it manually in your terminal. Dashboard cannot execute local commands. The static dashboard never executes local commands.</p>
+        <div id="command-list"></div>
+      </section>
+      <section class="panel" id="timeline">
+        <h2>Run Timeline</h2>
+        <table>
+          <thead><tr><th>Round</th><th>Status</th><th>Patch Saved</th><th>Patch Applied</th><th>Tests</th><th>Next Action</th></tr></thead>
+          <tbody>{timeline_rows}</tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2>Round Status List</h2>
+        {nav_items}
+      </section>
+    </aside>
+    <main class="workbench-panel center-panel">
+      <h1>Evidence Workspace</h1>
+      <div id="packages">
+        <h2>Round Package</h2>
+        {''.join(package_sections)}
+      </div>
       <section class="panel" id="files">
         <div class="panel-title">
-          <h2>Current Round Files</h2>
+          <h2>File Tabs</h2>
           <button type="button" onclick="copyPre('tab-content')">Copy</button>
         </div>
         <p class="muted" id="tab-status"></p>
         <div class="tabbar">
           {tab_buttons}
         </div>
+        <h2>Preview</h2>
         <pre id="tab-content"></pre>
       </section>
       <section class="panel" id="patch-preview">
@@ -444,27 +470,56 @@ def _render_html(
         <p class="muted" id="patch-preview-status"></p>
         <pre id="patch-preview-content"></pre>
       </section>
+      {final_report_section}
+    </main>
+    <aside class="workbench-panel right-panel">
+      <h1>Web Model Assistant</h1>
+      <section class="panel">
+        <h2>External Model Links</h2>
+        <div class="model-links">
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>
+          <a href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer">DeepSeek</a>
+          <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Gemini</a>
+          <a href="https://example.com/" target="_blank" rel="noopener noreferrer">Custom URL placeholder</a>
+        </div>
+        <p class="muted">These are external links only. This dashboard does not embed model webpages.</p>
+      </section>
+      <section class="panel">
+        <h2>Manual Workflow</h2>
+        <ol>
+          <li>Copy 02_copy_to_model.txt from the center panel.</li>
+          <li>Open ChatGPT / DeepSeek / Gemini in an external browser tab.</li>
+          <li>Paste the prompt manually.</li>
+          <li>Copy the model response manually.</li>
+          <li>Save it as model_response.md.</li>
+          <li>Run python see.py import-response model_response.md.</li>
+          <li>Run python see.py preview-patch.</li>
+          <li>Review patch_preview.md.</li>
+          <li>Run python see.py apply only after review.</li>
+        </ol>
+      </section>
       <section class="panel" id="manual-helper">
-        <h2>Manual Model Response Helper</h2>
+        <h2>Response Import Helper</h2>
+        <p class="muted">Manual Model Response Helper: save the browser model response as model_response.md, then import it with the CLI. Interactive paste remains available with python see.py paste.</p>
+        <div class="toolbar"><pre>python see.py import-response model_response.md</pre><button type="button" onclick="copyText('python see.py import-response model_response.md')">Copy</button></div>
+        <div class="toolbar"><pre>python see.py preview-patch</pre><button type="button" onclick="copyText('python see.py preview-patch')">Copy</button></div>
+        <div class="toolbar"><pre>python see.py plan</pre><button type="button" onclick="copyText('python see.py plan')">Copy</button></div>
         <p class="muted">Paste a model response here to preview and copy an extracted diff. This static dashboard cannot write Round Package files.</p>
-        <pre>Recommended file workflow:
-1. Save the web model response as model_response.md
-2. Run: python see.py import-response model_response.md
-3. Run: python see.py preview-patch</pre>
         <textarea id="manual-response" placeholder="Paste ChatGPT / DeepSeek / Gemini response here"></textarea>
         <div class="toolbar" style="margin: 10px 0;">
           <button type="button" onclick="extractDiffPreview()">Extract Diff Preview</button>
           <button type="button" onclick="copyPre('extracted-diff')">Copy Extracted Diff</button>
         </div>
         <pre id="extracted-diff"></pre>
-        <pre>This dashboard cannot write files directly.
-To save the model response, run:
-python see.py paste
-
-Then paste the full response and type EOF on a single line.</pre>
       </section>
-      {final_report_section}
-    </main>
+      <section class="panel">
+        <h2>Boundary Notice</h2>
+        <pre>SEE does not read, scrape, or control model webpages.
+SEE does not call model APIs.
+This panel only provides links and manual workflow guidance.
+Dashboard cannot execute local commands.</pre>
+      </section>
+    </aside>
   </div>
   <script>
     window.SEE_DASHBOARD = {json.dumps(generated_payload, ensure_ascii=False)};
@@ -593,6 +648,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "reason": "no_current_run",
                 "dashboard_path": ".see/dashboard/index.html",
                 "generated_at": iso_now(),
+                **_dashboard_metadata(),
             },
             open_browser,
         )
@@ -608,6 +664,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "run_id": selected_run_id,
                 "dashboard_path": ".see/dashboard/index.html",
                 "generated_at": iso_now(),
+                **_dashboard_metadata(),
             },
             open_browser,
         )
@@ -628,11 +685,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "patch_preview": _patch_preview_payload(round_path),
                 "action_plan": _action_plan_payload(round_path),
                 "tabs": {
-                    label: {
-                        "filename": filename,
-                        "status": "exists" if (round_path / filename).exists() else "missing",
-                        "content": _preview(round_path / filename),
-                    }
+                    label: _tab_payload(run_path, round_path, label, filename)
                     for label, filename in TAB_FILES.items()
                 },
             }
@@ -650,6 +703,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         "rounds_count": len(rounds),
         "current_round": current_round,
         "generated_at": iso_now(),
+        **_dashboard_metadata(),
     }
     return _write_dashboard(
         root,

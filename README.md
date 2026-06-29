@@ -306,6 +306,20 @@ python see.py report
 
 The dashboard also displays `patch_preview.md` and `patch_preview.json` when they exist.
 
+## Three-Column Static Workbench
+
+The dashboard uses a three-column layout:
+
+- Left: Local Execution, Action Plan, Command Guide, Run Timeline
+- Center: Round Package, file tabs, previews, reports
+- Right: Web Model Assistant with external links and manual workflow guidance
+
+The right panel does not embed ChatGPT, DeepSeek, or Gemini.
+
+SEE does not read, scrape, or control model webpages.
+
+The dashboard cannot execute local commands directly.
+
 ## Action Plan
 
 Generate a safe next-step plan:
@@ -363,7 +377,8 @@ The dashboard can display the action plan and copy commands, but it cannot execu
 - SEE-004: dashboard interaction enhancements: empty state, tabs, copy buttons, manual response helper.
 - SEE-005: command assistance, response import, patch preview, and dashboard command guide.
 - SEE-006: action plan layer for safe next-step recommendations.
-- SEE-007: richer diff highlighting, status flow, and explicit-confirmation local command runner design.
+- SEE-007: static three-column workbench prototype.
+- SEE-008: richer diff highlighting, status flow, and explicit-confirmation local command runner design.
 
 ## Tests
 

@@ -189,3 +189,67 @@ def test_dashboard_includes_patch_preview_files(tmp_path: Path) -> None:
     assert "patch_preview.md" in html
     assert "patch_preview.json" in html
     assert "# Patch Preview" in html
+
+
+def test_dashboard_has_three_column_layout(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "Local Execution" in html
+    assert "Evidence Workspace" in html
+    assert "Web Model Assistant" in html
+
+
+def test_dashboard_right_panel_has_external_model_links(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "ChatGPT" in html
+    assert "DeepSeek" in html
+    assert "Gemini" in html
+    assert 'target="_blank"' in html
+    assert 'rel="noopener noreferrer"' in html
+
+
+def test_dashboard_boundary_notice(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "SEE does not read, scrape, or control model webpages." in html
+    assert "Dashboard cannot execute local commands." in html
+
+
+def test_dashboard_result_three_column_metadata(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    build_dashboard(tmp_path)
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert data["layout"] == "three_column_static_workbench"
+    assert data["left_panel"] is True
+    assert data["center_panel"] is True
+    assert data["right_panel"] is True
+    assert data["web_model_links"] is True
+    assert data["executes_local_commands"] is False
+    assert data["embeds_model_webpages"] is False
+
+
+def test_dashboard_evidence_tabs_include_action_plan_and_result_json(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    for label in [
+        "Ask",
+        "Copy To Model",
+        "Model Response",
+        "Patch",
+        "Patch Preview",
+        "Git Diff Before",
+        "Git Diff After",
+        "Test Log",
+        "Round Report",
+        "Final Report",
+        "Action Plan JSON",
+        "Result JSON",
+    ]:
+        assert label in html
+
+
+def test_dashboard_no_iframe(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "<iframe" not in html.lower()
