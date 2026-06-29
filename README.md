@@ -1,24 +1,30 @@
 # SEE Workbench
 
-SEE Workbench is a file-driven, semi-automatic development workbench. It does not call model APIs and does not control ChatGPT, DeepSeek, Gemini, or any browser. The user manually copies an ask file into a web model, copies the model response back, and SEE preserves every round as local evidence.
+SEE Workbench, short for Self-Evolving Engineer, is a file-driven semi-automatic development workbench. It helps a human run a local development loop while the human manually uses ChatGPT, DeepSeek, Gemini, or another web model to produce patches.
+
+SEE does not call model APIs, does not log in to web products, and does not control a browser. It only reads local project files, creates round packages, stores model responses, extracts patches, applies patches when the user asks, runs configured tests, and writes evidence reports.
+
+## Mandatory Agent Context
+
+Before executing any SEE task, Codex, ChatGPT, or any other agent must read `AGENTS.md` first and treat it as a highest-priority project constraint file.
+
+Every agent run must complete and output the required context recovery summary before making changes. The agent must confirm the project is SEE Workbench / Self-Evolving Engineer and must not confuse it with any unrelated project, including AI commerce, Douyin / TikTok automation, product selection, video generation, browser automation, model API integration, desktop UI, or database work.
 
 ## Install
 
 Python 3.10+ is required.
 
-Optional runtime dependencies:
-
 ```bash
-pip install typer rich pyyaml pytest
+pip install -r requirements.txt
 ```
 
-The CLI includes a standard-library fallback so the MVP can run even when `typer`, `rich`, or `pyyaml` are not installed.
+`typer`, `rich`, and `pyyaml` are supported, but the CLI also has a standard-library fallback so the core MVP can run in a minimal Python environment.
 
-## Workflow
+## Commands
 
 ```bash
 python see.py init
-python see.py start "修复一个问题"
+python see.py start "fix a bug"
 python see.py collect
 python see.py paste
 python see.py apply
@@ -28,29 +34,170 @@ python see.py report
 python see.py status
 ```
 
-`paste` reads from standard input until a single line `EOF`.
+## One Round Example
+
+```bash
+python see.py init
+python see.py start "modify sample.py"
+python see.py collect
+```
+
+Open `.see/runs/<run_id>/round_001/02_copy_to_model.txt`, paste it into your web model, and ask for a unified diff patch. Then paste the model response back:
+
+```bash
+python see.py paste
+```
+
+End input with a single line:
+
+```text
+EOF
+```
+
+Then apply and test:
+
+```bash
+python see.py apply
+python see.py test
+python see.py report
+python see.py status
+```
+
+## Failure And Next Round
+
+If `python see.py test` fails, SEE records `08_test_after.log`, updates `10_result.json` to `tests_failed`, and allows:
+
+```bash
+python see.py next
+```
+
+`next` creates `round_002` without overwriting `round_001`. The new ask includes the previous response, patch, after diff, test log, round report, and result JSON. It tells the model to fix only the current failure.
 
 ## Round Package
 
-Every run is stored under `.see/runs/<run_id>/`. Each `round_xxx` directory keeps the ask, copy-to-model text, raw model response, extracted patch, before and after diffs, test logs, round report, result JSON, changed files, project tree, selected files, git status, and collect result.
+Every round is a complete evidence package under `.see/runs/<run_id>/round_xxx/`.
 
-Historical round directories are not overwritten by `next`.
+Key files:
 
-## Boundaries
+- `01_ask_chatgpt.md`
+- `02_copy_to_model.txt`
+- `03_model_response_raw.md`
+- `04_response_patch.diff`
+- `05_git_diff_before.diff`
+- `06_git_diff_after.diff`
+- `07_test_before.log`
+- `08_test_after.log`
+- `09_round_report.md`
+- `10_result.json`
+- `apply_result.log`
+- `changed_files.txt`
+- `project_tree.txt`
+- `selected_files.md`
+- `git_status.txt`
+- `collect_result.json`
+
+Historical round directories are never overwritten by `next`.
+
+## State Machine
+
+Each round maintains `10_result.json` with these core fields:
+
+```json
+{
+  "round": 1,
+  "status": "collected",
+  "patch_saved": false,
+  "patch_extracted": false,
+  "patch_applied": false,
+  "tests_passed": null,
+  "failed_command": null,
+  "exit_code": null,
+  "next_action": "paste model response"
+}
+```
+
+Allowed statuses:
+
+- `created`
+- `collected`
+- `response_saved`
+- `patch_extracted`
+- `patch_check_failed`
+- `patch_blocked`
+- `patch_applied`
+- `tests_passed`
+- `tests_failed`
+- `reported`
+
+## Patch Extraction
+
+`paste` stores the full raw response in `03_model_response_raw.md` and extracts only the unified diff into `04_response_patch.diff`.
+
+Supported formats:
+
+- Plain `diff --git ...`
+- Markdown ` ```diff ` blocks
+- Plain Markdown code blocks
+- Responses with text before or after the diff
+- Multi-file unified diffs
+- CRLF and LF input
+
+If no diff is found, no fake patch is written and `patch_extracted=false`.
+
+## Safety Scan
+
+Before apply, SEE blocks patches that modify:
+
+- `.env`
+- `*.pem`
+- `*.key`
+- paths containing `token`, `secret`, or `cookie`
+- `.see/runs`
+- `.git`
+- absolute or system paths
+- binary patches
+- deletion of 5 or more files
+
+SEE also blocks dangerous command patterns inside patches:
+
+- `rm -rf`
+- `del /s`
+- `format`
+- `shutdown`
+- `curl ... | sh`
+- `wget ... | sh`
+
+Blocked patches are recorded in `apply_result.log` and `10_result.json` with `status=patch_blocked`.
+
+## Degraded Mode
+
+When the current directory is not a git repository, SEE does not crash. Git status, diff, diff stat, and apply checks return degraded-mode evidence text. Patch application is not continued after a failed check.
+
+Inside a real git repository, SEE runs real `git status`, `git diff`, `git apply --check`, `git apply`, and `git diff --stat` commands with `cwd=project_root`.
+
+## Current Boundaries
 
 - No OpenAI API.
 - No DeepSeek API.
 - No Gemini API.
 - No Ollama.
 - No browser automation.
-- No Playwright or Selenium.
+- No Playwright, Selenium, or browser-use.
 - No FastAPI.
 - No React, Electron, Tauri, WebView, or desktop UI.
 - No database.
 - No automatic git commit.
-- No automatic business-code generation. SEE only applies a patch when the user runs `python see.py apply`.
+- No guarantee that a model-generated patch is correct.
+- Safety scanning is static and heuristic, not absolute security.
 
-## Testing
+## Roadmap
+
+- SEE-003: local execution log panel, Round Package browser, diff preview, one-click copy for `02_copy_to_model.txt`.
+- SEE-004: web model panel that only opens pages; it must not read or control page content.
+- SEE-005: clipboard assistant.
+- SEE-006: browser extension assistant with explicit user confirmation.
+
+## Tests
 
 ```bash
 python -m pytest -q

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "self-evolving-engineer"
+version = "0.2.0"
+description = "File-driven semi-automatic development workbench core"
+requires-python = ">=3.10"
+dependencies = [
+  "typer",
+  "rich",
+  "pyyaml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
