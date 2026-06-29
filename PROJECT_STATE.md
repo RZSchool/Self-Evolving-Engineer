@@ -1,0 +1,186 @@
+# PROJECT_STATE.md
+
+# SEE Workbench Project State
+
+## Current Stage
+
+SEE-002B governance cleanup.
+
+SEE-001 and SEE-002 are complete.
+
+## Product Definition
+
+SEE Workbench / Self-Evolving Engineer is a file-driven, no-model, semi-automatic development loop workbench.
+
+The user manually works with web-based models such as ChatGPT, DeepSeek, Gemini, or other model websites.
+
+SEE handles local engineering execution:
+
+- project reading
+- ask file generation
+- model response preservation
+- patch extraction
+- patch safety scanning
+- patch application
+- test execution
+- git diff recording
+- Round Package preservation
+- round report generation
+- final report generation
+- next round preparation
+
+## Current Boundaries
+
+SEE currently does not:
+
+- call OpenAI API
+- call DeepSeek API
+- call Gemini API
+- call Ollama
+- call Claude API
+- implement model provider abstraction
+- read model webpages
+- control model webpages
+- automate ChatGPT / DeepSeek / Gemini
+- use Playwright
+- use Selenium
+- use browser-use
+- provide FastAPI backend
+- provide React / Electron / Tauri UI
+- use database storage
+- automatically git commit
+
+## Completed Milestones
+
+### SEE-001
+
+Initial CLI MVP.
+
+Completed:
+
+- `see init`
+- `see start`
+- `see collect`
+- `see paste`
+- `see apply`
+- `see test`
+- `see next`
+- `see report`
+- `see status`
+- basic Round Package
+- pytest: 5 passed
+
+### SEE-002
+
+Real project hardening.
+
+Completed:
+
+- modularized from single-file `see.py` into `see/` package
+- state machine for round lifecycle
+- Git manager with degraded mode
+- patch parser for raw model responses
+- patch safety scanner
+- enhanced collect
+- enhanced next
+- enhanced report
+- real git integration tests
+- pytest: 20 passed
+
+### SEE-002A Review
+
+Governance audit completed.
+
+Result:
+
+- `AGENTS.md`: passed with minor suggestions
+- `README.md`: passed
+- Git working tree: clean
+- no untracked files
+- no model API integration detected
+- no webpage automation detected
+- no desktop UI detected
+- no database detected
+
+### SEE-002B
+
+Governance cleanup.
+
+Target:
+
+- add `PROJECT_STATE.md`
+- refine `AGENTS.md`
+- keep tests passing
+
+## Required Context Recovery Files
+
+Before any future task, the agent must read:
+
+1. `AGENTS.md`
+2. `PROJECT_STATE.md`
+3. `README.md`
+4. current task file, if present
+5. `.see/config.yaml`, if present
+6. `.see/current_run.txt`, if present
+7. current run `run_meta.json`, if present
+8. current round `10_result.json`, if present
+9. `git status`
+10. `git diff --stat`
+11. `git diff`
+
+If a file is missing, record it as missing. Do not invent its contents.
+
+## Round Package
+
+Every round must preserve its own evidence package.
+
+Core files:
+
+- `01_ask_chatgpt.md`
+- `02_copy_to_model.txt`
+- `03_model_response_raw.md`
+- `04_response_patch.diff`
+- `05_git_diff_before.diff`
+- `06_git_diff_after.diff`
+- `07_test_before.log`
+- `08_test_after.log`
+- `09_round_report.md`
+- `10_result.json`
+
+Historical rounds must never be overwritten.
+
+## Next Recommended Stage
+
+SEE-003 should focus on a local UI / execution workbench layer.
+
+Recommended scope:
+
+- local execution log panel
+- Round Package file browser
+- ask file viewer
+- patch viewer
+- diff preview
+- test log viewer
+- round report viewer
+- one-click copy for `02_copy_to_model.txt`
+- paste model response into UI
+- extract patch from pasted response
+- trigger existing CLI actions from UI
+
+Still forbidden in SEE-003 unless explicitly approved:
+
+- model API integration
+- webpage reading
+- webpage control
+- Playwright / Selenium / browser-use
+- database storage
+- automatic git commit
+
+## Current Validation
+
+Latest known validation:
+
+```bash
+python -m pytest -q
+20 passed
+```

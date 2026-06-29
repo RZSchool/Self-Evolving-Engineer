@@ -50,8 +50,8 @@ Before modifying code, the agent must complete context recovery.
 The agent must read these files in order if they exist:
 
 1. AGENTS.md
-2. README.md
-3. PROJECT_STATE.md
+2. PROJECT_STATE.md
+3. README.md
 4. docs/CONTEXT_RECOVERY.md
 5. current task file, such as:
     * task.txt
@@ -65,7 +65,7 @@ The agent must read these files in order if they exist:
 11. git diff --stat
 12. git diff
 
-If a file does not exist, the agent must explicitly record that it is missing.
+If a file does not exist, including PROJECT_STATE.md, the agent must explicitly record that it is missing.
 
 The agent must not invent missing project facts.
 
@@ -169,22 +169,22 @@ Every round must preserve a complete Round Package.
 A round directory should contain files such as:
 
 round_001/
-├─ 01_ask_chatgpt.md
-├─ 02_copy_to_model.txt
-├─ 03_model_response_raw.md
-├─ 04_response_patch.diff
-├─ 05_git_diff_before.diff
-├─ 06_git_diff_after.diff
-├─ 07_test_before.log
-├─ 08_test_after.log
-├─ 09_round_report.md
-├─ 10_result.json
-├─ apply_result.log
-├─ changed_files.txt
-├─ project_tree.txt
-├─ selected_files.md
-├─ git_status.txt
-└─ collect_result.json
+  - 01_ask_chatgpt.md
+  - 02_copy_to_model.txt
+  - 03_model_response_raw.md
+  - 04_response_patch.diff
+  - 05_git_diff_before.diff
+  - 06_git_diff_after.diff
+  - 07_test_before.log
+  - 08_test_after.log
+  - 09_round_report.md
+  - 10_result.json
+  - apply_result.log
+  - changed_files.txt
+  - project_tree.txt
+  - selected_files.md
+  - git_status.txt
+  - collect_result.json
 
 Rules:
 
@@ -383,16 +383,19 @@ State whether context recovery was completed.
 |---|---|---|
 ## 4. Validation Result
 Paste the exact command and result.
-## 5. git diff --stat
+## 5. git status --short
+Paste the exact result.
+## 6. git diff --stat
 Paste the exact result.
 If not a Git repository, explain degraded mode.
-## 6. Boundary Confirmation
+If untracked files exist, list them clearly.
+## 7. Boundary Confirmation
 - Model API integration: no
 - Webpage automation: no
 - Desktop UI: no, unless explicitly required
 - Database: no, unless explicitly required
 - Automatic git commit: no
-## 7. Risks and Next Steps
+## 8. Risks and Next Steps
 List remaining risks and recommended next task.
 
 ---
@@ -419,7 +422,7 @@ Historical memory must never override the current task file or AGENTS.md.
 Before editing code, the agent must confirm:
 
 * I have read AGENTS.md.
-* I have read the current task file.
+* I have read the current task file if present, or recorded it as missing.
 * I confirm this project is SEE Workbench, not an AI commerce project.
 * I confirm this task does not require model API integration.
 * I confirm this task does not require webpage automation.

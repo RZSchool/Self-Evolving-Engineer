@@ -6,7 +6,9 @@ SEE does not call model APIs, does not log in to web products, and does not cont
 
 ## Mandatory Agent Context
 
-Before executing any SEE task, Codex, ChatGPT, or any other agent must read `AGENTS.md` first and treat it as a highest-priority project constraint file.
+Before executing any SEE task, Codex, ChatGPT, or any other agent must read `AGENTS.md`, `PROJECT_STATE.md`, and the current task file if present.
+
+`AGENTS.md` remains the highest-priority project constraint file.
 
 Every agent run must complete and output the required context recovery summary before making changes. The agent must confirm the project is SEE Workbench / Self-Evolving Engineer and must not confuse it with any unrelated project, including AI commerce, Douyin / TikTok automation, product selection, video generation, browser automation, model API integration, desktop UI, or database work.
 
