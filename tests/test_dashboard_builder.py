@@ -96,3 +96,76 @@ def test_dashboard_cli_command(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout
     assert (tmp_path / ".see" / "dashboard" / "index.html").exists()
     assert (tmp_path / ".see" / "dashboard" / "dashboard_result.json").exists()
+
+
+def test_dashboard_empty_state_generates_html(tmp_path: Path) -> None:
+    html_path = build_dashboard(tmp_path)
+    assert html_path.exists()
+    html = html_path.read_text(encoding="utf-8")
+    assert "No current SEE run found" in html
+    assert "python see.py start" in html
+
+
+def test_dashboard_result_json_empty_state(tmp_path: Path) -> None:
+    build_dashboard(tmp_path)
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert data["status"] == "empty"
+    assert data["reason"] == "no_current_run"
+    assert data["dashboard_path"] == ".see/dashboard/index.html"
+
+
+def test_dashboard_run_id_not_found(tmp_path: Path) -> None:
+    html_path = build_dashboard(tmp_path, run_id="missing_run")
+    html = html_path.read_text(encoding="utf-8")
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert "Run not found: missing_run" in html
+    assert data["status"] == "error"
+    assert data["reason"] == "run_not_found"
+    assert data["run_id"] == "missing_run"
+
+
+def test_dashboard_run_id_success(tmp_path: Path) -> None:
+    run_path = make_dashboard_run(tmp_path)
+    (tmp_path / ".see" / "current_run.txt").unlink()
+    html_path = build_dashboard(tmp_path, run_id=run_path.name)
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert html_path.exists()
+    assert data["status"] == "generated"
+    assert data["run_id"] == run_path.name
+
+
+def test_dashboard_contains_copy_buttons(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "copyPre('tab-content')" in html
+    assert "Copy Extracted Diff" in html
+    assert html.count(">Copy<") >= 2
+
+
+def test_dashboard_contains_manual_response_helper(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "Manual Model Response Helper" in html
+    assert "<textarea" in html
+    assert "Extract Diff Preview" in html
+    assert "python see.py paste" in html
+
+
+def test_dashboard_contains_tabs(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    for label in ["Ask", "Copy To Model", "Patch", "Test Log", "Round Report"]:
+        assert label in html
+
+
+def test_dashboard_open_uses_local_html_uri(tmp_path: Path, monkeypatch) -> None:
+    make_dashboard_run(tmp_path)
+    opened: list[str] = []
+
+    def fake_open(uri: str) -> bool:
+        opened.append(uri)
+        return True
+
+    monkeypatch.setattr("see.dashboard_builder.webbrowser.open", fake_open)
+    html_path = build_dashboard(tmp_path, open_browser=True)
+    assert opened == [html_path.resolve().as_uri()]

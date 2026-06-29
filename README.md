@@ -214,6 +214,47 @@ python see.py dashboard --open
 
 The dashboard does not call model APIs, read webpages, control webpages, or embed ChatGPT, DeepSeek, or Gemini. It only reads local `.see/runs` evidence files and generates a static HTML file.
 
+### Dashboard Empty State
+
+If no current run exists:
+
+```bash
+python see.py dashboard
+```
+
+SEE still generates:
+
+```text
+.see/dashboard/index.html
+```
+
+The page shows next-step instructions:
+
+```text
+python see.py init
+python see.py start "your task"
+python see.py collect
+python see.py dashboard
+```
+
+### Dashboard Options
+
+```bash
+python see.py dashboard
+python see.py dashboard --run-id <run_id>
+python see.py dashboard --open
+```
+
+`--run-id` renders a specific run under `.see/runs/<run_id>/`. If the run is missing, SEE generates an error dashboard instead of crashing.
+
+`--open` opens only the generated local `.see/dashboard/index.html` file with the system default browser.
+
+### Dashboard Interaction
+
+The dashboard includes current-round file tabs, round switching, copy buttons, and a manual model response helper. The helper can preview and copy an extracted diff from text pasted by the user.
+
+The dashboard does not read model webpages, does not control browsers, does not call model APIs, and does not write model responses directly to Round Package files. Users still save model responses through `python see.py paste`.
+
 ## Current Boundaries
 
 - No OpenAI API.
@@ -232,8 +273,8 @@ The dashboard does not call model APIs, read webpages, control webpages, or embe
 ## Roadmap
 
 - SEE-003: static local dashboard for run status, Round Package files, previews, and reports.
-- SEE-004: web model panel that only opens pages; it must not read or control page content.
-- SEE-005: clipboard assistant.
+- SEE-004: dashboard interaction enhancements: empty state, tabs, copy buttons, manual response helper.
+- SEE-005: local command triggers with explicit user confirmation, richer diff highlighting, and safety visualization.
 - SEE-006: browser extension assistant with explicit user confirmation.
 
 ## Tests

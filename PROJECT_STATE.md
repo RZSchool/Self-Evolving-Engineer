@@ -4,7 +4,7 @@
 
 ## Current Stage
 
-SEE-003 static dashboard MVP.
+SEE-004 dashboard interaction enhancements.
 
 SEE-001 and SEE-002 are complete.
 
@@ -130,6 +130,30 @@ Completed:
 - final report preview
 - dashboard_result.json
 
+### SEE-004
+
+Dashboard interaction enhancements.
+
+Completed:
+
+- empty state dashboard
+- `see dashboard --run-id`
+- `see dashboard --open`
+- round tabs
+- copy buttons
+- manual model response helper
+- diff extraction preview in static HTML
+- improved dashboard tests
+
+Still forbidden:
+
+- model API integration
+- webpage reading
+- webpage control
+- browser automation
+- database storage
+- automatic git commit
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:
@@ -169,17 +193,17 @@ Historical rounds must never be overwritten.
 
 ## Next Recommended Stage
 
-SEE-004 can improve the local static workbench layer.
+SEE-005 can improve local command assistance and review ergonomics.
 
 Recommended scope:
 
+- trigger local CLI commands from the dashboard with explicit user confirmation
 - better diff highlighting
-- file tabs
-- one-click copy for `02_copy_to_model.txt`
-- save pasted model response into `03_model_response_raw.md`
-- trigger existing CLI actions from the dashboard
+- patch safety check visualization
+- round status flow chart
+- local file open buttons
 
-Still forbidden in SEE-004 unless explicitly approved:
+Still forbidden in SEE-005 unless explicitly approved:
 
 - model API integration
 - webpage reading
@@ -194,5 +218,5 @@ Latest known validation:
 
 ```bash
 python -m pytest -q
-20 passed
+33 passed
 ```

@@ -36,6 +36,20 @@ PREVIEW_FILES = {
     "Latest Round Report Preview": "09_round_report.md",
 }
 
+TAB_FILES = {
+    "Ask": "01_ask_chatgpt.md",
+    "Copy To Model": "02_copy_to_model.txt",
+    "Raw Response": "03_model_response_raw.md",
+    "Patch": "04_response_patch.diff",
+    "Git Diff Before": "05_git_diff_before.diff",
+    "Git Diff After": "06_git_diff_after.diff",
+    "Test Log": "08_test_after.log",
+    "Round Report": "09_round_report.md",
+    "Result JSON": "10_result.json",
+    "Selected Files": "selected_files.md",
+    "Project Tree": "project_tree.txt",
+}
+
 
 def _escape(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
@@ -57,7 +71,7 @@ def _preview(path: Path, max_lines: int = 300, max_chars: int = 20000) -> str:
         text = text[:max_chars]
         truncated = True
     if truncated:
-        text += "\n\n[preview truncated]"
+        text += "\n\n[truncated]"
     return text
 
 
@@ -77,6 +91,10 @@ def _current_run_id(root: Path, run_id: str | None) -> str:
     return current
 
 
+def _json_for_script(data: Any) -> str:
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+
+
 def _render_copy_button(target_id: str) -> str:
     return f'<button class="copy" type="button" onclick="copyPre(\'{target_id}\')">Copy</button>'
 
@@ -91,6 +109,109 @@ def _render_preview(section_id: str, title: str, content: str) -> str:
     """
 
 
+def _base_style() -> str:
+    return """
+    :root {
+      color-scheme: dark;
+      --bg: #101214;
+      --side: #161a1f;
+      --panel: #1d232b;
+      --line: #303945;
+      --text: #e7edf3;
+      --muted: #9ca8b5;
+      --accent: #5cc8ff;
+      --ok: #76d391;
+      --bad: #ff7a7a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }
+    .layout { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+    aside { background: var(--side); border-right: 1px solid var(--line); padding: 20px; position: sticky; top: 0; height: 100vh; overflow: auto; }
+    main { padding: 24px; overflow: auto; }
+    h1, h2, h3 { margin: 0 0 14px; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 18px; }
+    h3 { font-size: 15px; }
+    a { color: var(--accent); display: block; margin: 8px 0; text-decoration: none; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .kv { border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-width: 0; overflow-wrap: anywhere; }
+    .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid var(--line); padding: 9px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    pre { margin: 0; padding: 12px; background: #0b0d10; border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 560px; white-space: pre-wrap; }
+    textarea { width: 100%; min-height: 180px; resize: vertical; background: #0b0d10; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-family: Consolas, monospace; }
+    .badge { border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; display: inline-block; }
+    .exists { color: var(--ok); }
+    .missing, .failed, .blocked { color: var(--bad); }
+    .passed { color: var(--ok); }
+    .panel-title, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    button { background: #243241; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .round-button, .tab-button { width: 100%; text-align: left; margin: 4px 0; }
+    .tabbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tabbar .tab-button { width: auto; }
+    .empty-steps { line-height: 1.8; }
+    """
+
+
+def _write_dashboard(root: Path, html_text: str, result: dict[str, Any], open_browser: bool) -> Path:
+    out_dir = dashboard_dir(root)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    html_path = out_dir / "index.html"
+    write_text(html_path, html_text)
+    write_json(out_dir / "dashboard_result.json", result)
+    if open_browser:
+        try:
+            webbrowser.open(html_path.resolve().as_uri())
+        except Exception as exc:  # noqa: BLE001 - opening is optional and must not fail generation
+            result["open_warning"] = f"Unable to open browser: {exc}"
+            write_json(out_dir / "dashboard_result.json", result)
+    return html_path
+
+
+def _render_message_page(title: str, message: str, details: str = "") -> str:
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{_escape(title)}</title>
+  <style>{_base_style()}</style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <h1>SEE Dashboard</h1>
+      <p class="muted">Static local dashboard</p>
+    </aside>
+    <main>
+      <section class="panel">
+        <h2>{_escape(message)}</h2>
+        <pre class="empty-steps">{_escape(details)}</pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+"""
+
+
+def _render_empty_page() -> str:
+    details = """Next steps:
+1. python see.py init
+2. python see.py start "your task"
+3. python see.py collect
+4. python see.py dashboard"""
+    return _render_message_page("SEE Dashboard - Empty", "No current SEE run found.", details)
+
+
+def _render_error_page(run_id: str) -> str:
+    return _render_message_page("SEE Dashboard - Run Not Found", f"Run not found: {run_id}", "")
+
+
 def _render_html(
     root: Path,
     run_id: str,
@@ -102,7 +223,10 @@ def _render_html(
 ) -> str:
     config = load_config(root)
     nav_items = "\n".join(
-        f'<a href="#round-{item["round_number"]:03d}">Round {item["round_number"]:03d}</a>' for item in rounds
+        f'<button class="round-button" type="button" data-round="{item["round_number"]}" '
+        f'onclick="selectRound({item["round_number"]})">Round {item["round_number"]:03d} - '
+        f'{_escape(item["result"].get("status"))}</button>'
+        for item in rounds
     )
     timeline_rows = "\n".join(
         f"""
@@ -132,13 +256,23 @@ def _render_html(
             </section>
             """
         )
-    preview_sections = []
-    for index, (title, content) in enumerate(previews.items(), start=1):
-        preview_sections.append(_render_preview(f"preview-{index}", title, content))
+    tab_buttons = "\n".join(
+        f'<button class="tab-button" type="button" data-tab="{_escape(label)}" onclick="selectTab(\'{_escape(label)}\')">{_escape(label)}</button>'
+        for label in TAB_FILES
+    )
     if final_report:
-        preview_sections.append(_render_preview("final-report", "Final Report", final_report))
+        final_report_section = _render_preview("final-report", "Final Report", final_report)
     else:
-        preview_sections.append(_render_preview("final-report", "Final Report", "[missing] final_report.md"))
+        final_report_section = _render_preview("final-report", "Final Report", "[missing] final_report.md")
+    first_round = int(meta.get("current_round", 1))
+    dashboard_data = {
+        "run_id": run_id,
+        "project_root": str(root),
+        "generated_at": iso_now(),
+        "current_round": first_round,
+        "tabs": list(TAB_FILES),
+        "rounds": rounds,
+    }
     generated_payload = {
         "run_id": run_id,
         "project_root": str(root),
@@ -150,43 +284,7 @@ def _render_html(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SEE Dashboard - {_escape(run_id)}</title>
-  <style>
-    :root {{
-      color-scheme: dark;
-      --bg: #101214;
-      --side: #161a1f;
-      --panel: #1d232b;
-      --line: #303945;
-      --text: #e7edf3;
-      --muted: #9ca8b5;
-      --accent: #5cc8ff;
-      --ok: #76d391;
-      --bad: #ff7a7a;
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{ margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }}
-    .layout {{ display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }}
-    aside {{ background: var(--side); border-right: 1px solid var(--line); padding: 20px; position: sticky; top: 0; height: 100vh; overflow: auto; }}
-    main {{ padding: 24px; overflow: auto; }}
-    h1, h2 {{ margin: 0 0 14px; }}
-    h1 {{ font-size: 24px; }}
-    h2 {{ font-size: 18px; }}
-    a {{ color: var(--accent); display: block; margin: 8px 0; text-decoration: none; }}
-    .panel {{ background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 18px; }}
-    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }}
-    .kv {{ border: 1px solid var(--line); border-radius: 6px; padding: 10px; }}
-    .label {{ color: var(--muted); font-size: 12px; margin-bottom: 6px; }}
-    table {{ width: 100%; border-collapse: collapse; }}
-    th, td {{ border-bottom: 1px solid var(--line); padding: 9px; text-align: left; vertical-align: top; }}
-    th {{ color: var(--muted); font-weight: 600; }}
-    pre {{ margin: 0; padding: 12px; background: #0b0d10; border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 520px; white-space: pre-wrap; }}
-    .badge {{ border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }}
-    .exists {{ color: var(--ok); }}
-    .missing {{ color: var(--bad); }}
-    .panel-title {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }}
-    button.copy {{ background: #243241; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }}
-    .muted {{ color: var(--muted); font-size: 13px; }}
-  </style>
+  <style>{_base_style()}</style>
 </head>
 <body>
   <div class="layout">
@@ -196,10 +294,8 @@ def _render_html(
       <a href="#summary">Project Summary</a>
       <a href="#timeline">Run Timeline</a>
       <a href="#packages">Round Package Files</a>
-      <a href="#preview-1">Latest Ask</a>
-      <a href="#preview-2">Latest Patch</a>
-      <a href="#preview-3">Latest Test Log</a>
-      <a href="#preview-4">Latest Round Report</a>
+      <a href="#files">Current Round Files</a>
+      <a href="#manual-helper">Manual Model Response Helper</a>
       <a href="#final-report">Final Report</a>
       <h2>Rounds</h2>
       {nav_items}
@@ -227,11 +323,40 @@ def _render_html(
       <div id="packages">
         {''.join(package_sections)}
       </div>
-      {''.join(preview_sections)}
+      <section class="panel" id="files">
+        <div class="panel-title">
+          <h2>Current Round Files</h2>
+          <button type="button" onclick="copyPre('tab-content')">Copy</button>
+        </div>
+        <p class="muted" id="tab-status"></p>
+        <div class="tabbar">
+          {tab_buttons}
+        </div>
+        <pre id="tab-content"></pre>
+      </section>
+      <section class="panel" id="manual-helper">
+        <h2>Manual Model Response Helper</h2>
+        <p class="muted">Paste a model response here to preview and copy an extracted diff. This static dashboard cannot write Round Package files.</p>
+        <textarea id="manual-response" placeholder="Paste ChatGPT / DeepSeek / Gemini response here"></textarea>
+        <div class="toolbar" style="margin: 10px 0;">
+          <button type="button" onclick="extractDiffPreview()">Extract Diff Preview</button>
+          <button type="button" onclick="copyPre('extracted-diff')">Copy Extracted Diff</button>
+        </div>
+        <pre id="extracted-diff"></pre>
+        <pre>This dashboard cannot write files directly.
+To save the model response, run:
+python see.py paste
+
+Then paste the full response and type EOF on a single line.</pre>
+      </section>
+      {final_report_section}
     </main>
   </div>
   <script>
     window.SEE_DASHBOARD = {json.dumps(generated_payload, ensure_ascii=False)};
+    window.SEE_DASHBOARD_DATA = {_json_for_script(dashboard_data)};
+    let selectedRound = window.SEE_DASHBOARD_DATA.current_round;
+    let selectedTab = window.SEE_DASHBOARD_DATA.tabs[0];
     async function copyPre(id) {{
       const el = document.getElementById(id);
       if (!el) return;
@@ -241,6 +366,42 @@ def _render_html(
         alert('Copy failed. Please select and copy manually.');
       }}
     }}
+    function currentRoundData() {{
+      return window.SEE_DASHBOARD_DATA.rounds.find((round) => round.round_number === selectedRound) || window.SEE_DASHBOARD_DATA.rounds[0];
+    }}
+    function selectRound(number) {{
+      selectedRound = number;
+      document.querySelectorAll('.round-button').forEach((button) => button.classList.toggle('active', Number(button.dataset.round) === number));
+      renderTab();
+    }}
+    function selectTab(label) {{
+      selectedTab = label;
+      document.querySelectorAll('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === label));
+      renderTab();
+    }}
+    function renderTab() {{
+      const round = currentRoundData();
+      if (!round) return;
+      const tab = round.tabs[selectedTab] || {{ status: 'missing', content: 'missing' }};
+      document.getElementById('tab-status').innerText = `Round ${{String(round.round_number).padStart(3, '0')}} / ${{selectedTab}} / ${{tab.status}}`;
+      document.getElementById('tab-content').innerText = tab.content;
+      document.querySelectorAll('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === selectedTab));
+    }}
+    function extractDiffPreview() {{
+      const input = document.getElementById('manual-response').value || '';
+      let text = input.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');
+      const fence = text.match(/```(?:diff)?\\n([\\s\\S]*?diff --git[\\s\\S]*?)```/);
+      if (fence) text = fence[1];
+      const start = text.indexOf('diff --git ');
+      const output = document.getElementById('extracted-diff');
+      if (start < 0) {{
+        output.innerText = '[no diff --git patch found]';
+        return;
+      }}
+      output.innerText = text.slice(start).trim() + '\\n';
+    }}
+    selectRound(selectedRound);
+    selectTab(selectedTab);
   </script>
 </body>
 </html>
@@ -248,10 +409,35 @@ def _render_html(
 
 
 def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = False) -> Path:
-    selected_run_id = _current_run_id(root, run_id)
+    out_dir = dashboard_dir(root)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if run_id is None and not read_text(current_run_path(root)).strip():
+        return _write_dashboard(
+            root,
+            _render_empty_page(),
+            {
+                "status": "empty",
+                "reason": "no_current_run",
+                "dashboard_path": ".see/dashboard/index.html",
+                "generated_at": iso_now(),
+            },
+            open_browser,
+        )
+    selected_run_id = run_id or read_text(current_run_path(root)).strip()
     run_path = runs_dir(root) / selected_run_id
     if not run_path.exists():
-        raise RuntimeError(f"Run not found: {selected_run_id}")
+        return _write_dashboard(
+            root,
+            _render_error_page(selected_run_id),
+            {
+                "status": "error",
+                "reason": "run_not_found",
+                "run_id": selected_run_id,
+                "dashboard_path": ".see/dashboard/index.html",
+                "generated_at": iso_now(),
+            },
+            open_browser,
+        )
     meta = read_json(run_meta_path(run_path))
     current_round = int(meta.get("current_round", 1))
     round_paths = sorted((path for path in run_path.glob("round_*") if path.is_dir()), key=_round_number)
@@ -265,6 +451,14 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "round_number": _round_number(round_path),
                 "result": result,
                 "files": {name: (round_path / name).exists() for name in ROUND_PACKAGE_FILES},
+                "tabs": {
+                    label: {
+                        "filename": filename,
+                        "status": "exists" if (round_path / filename).exists() else "missing",
+                        "content": _preview(round_path / filename),
+                    }
+                    for label, filename in TAB_FILES.items()
+                },
             }
         )
     current_round_path = run_path / round_name(current_round)
@@ -273,10 +467,6 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         for title, filename in PREVIEW_FILES.items()
     }
     final_report = _preview(run_path / "final_report.md") if (run_path / "final_report.md").exists() else ""
-    out_dir = dashboard_dir(root)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    html_path = out_dir / "index.html"
-    write_text(html_path, _render_html(root, selected_run_id, run_path, meta, rounds, previews, final_report))
     result = {
         "status": "generated",
         "dashboard_path": ".see/dashboard/index.html",
@@ -285,7 +475,9 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         "current_round": current_round,
         "generated_at": iso_now(),
     }
-    write_json(out_dir / "dashboard_result.json", result)
-    if open_browser:
-        webbrowser.open(html_path.resolve().as_uri())
-    return html_path
+    return _write_dashboard(
+        root,
+        _render_html(root, selected_run_id, run_path, meta, rounds, previews, final_report),
+        result,
+        open_browser,
+    )
