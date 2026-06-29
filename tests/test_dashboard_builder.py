@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from conftest import init_and_start, run_cli
+from see.dashboard_builder import build_dashboard
+
+
+def make_dashboard_run(tmp_path: Path) -> Path:
+    run_id = "20260629_120000_dashboard"
+    run_path = tmp_path / ".see" / "runs" / run_id
+    round_path = run_path / "round_001"
+    round_path.mkdir(parents=True)
+    (tmp_path / ".see" / "current_run.txt").write_text(run_id + "\n", encoding="utf-8")
+    (run_path / "run_meta.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "task": "build dashboard",
+                "status": "running",
+                "started_at": "2026-06-29T12:00:00",
+                "current_round": 1,
+                "max_rounds": 5,
+                "project_root": str(tmp_path),
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (round_path / "10_result.json").write_text(
+        json.dumps(
+            {
+                "round": 1,
+                "status": "collected",
+                "patch_saved": True,
+                "patch_extracted": True,
+                "patch_applied": False,
+                "tests_passed": None,
+                "failed_command": None,
+                "exit_code": None,
+                "next_action": "run python see.py apply",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (round_path / "01_ask_chatgpt.md").write_text("# Ask\nPlease patch.\n", encoding="utf-8")
+    (round_path / "04_response_patch.diff").write_text("diff --git a/a.py b/a.py\n", encoding="utf-8")
+    (round_path / "08_test_after.log").write_text("Tests not run.\n", encoding="utf-8")
+    (round_path / "09_round_report.md").write_text("# Round 001 Report\n", encoding="utf-8")
+    return run_path
+
+
+def test_dashboard_generates_index_html(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html_path = build_dashboard(tmp_path)
+    assert html_path == tmp_path / ".see" / "dashboard" / "index.html"
+    assert html_path.exists()
+    html = html_path.read_text(encoding="utf-8")
+    assert "SEE Dashboard" in html
+    assert "Project Summary" in html
+
+
+def test_dashboard_contains_round_status(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "Round 001" in html
+    assert "collected" in html
+    assert "run python see.py apply" in html
+
+
+def test_dashboard_marks_missing_files(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "03_model_response_raw.md" in html
+    assert "missing" in html
+    assert "exists" in html
+
+
+def test_dashboard_result_json(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    build_dashboard(tmp_path)
+    result_path = tmp_path / ".see" / "dashboard" / "dashboard_result.json"
+    assert result_path.exists()
+    data = json.loads(result_path.read_text(encoding="utf-8"))
+    assert data["status"] == "generated"
+    assert data["run_id"] == "20260629_120000_dashboard"
+    assert data["dashboard_path"] == ".see/dashboard/index.html"
+    assert data["rounds_count"] == 1
+
+
+def test_dashboard_cli_command(tmp_path: Path) -> None:
+    init_and_start(tmp_path, task="dashboard cli")
+    result = run_cli(tmp_path, "dashboard")
+    assert result.returncode == 0, result.stdout
+    assert (tmp_path / ".see" / "dashboard" / "index.html").exists()
+    assert (tmp_path / ".see" / "dashboard" / "dashboard_result.json").exists()

@@ -23,6 +23,10 @@ def templates_dir(root: Path) -> Path:
     return see_dir(root) / "templates"
 
 
+def dashboard_dir(root: Path) -> Path:
+    return see_dir(root) / "dashboard"
+
+
 def current_run_path(root: Path) -> Path:
     return see_dir(root) / "current_run.txt"
 

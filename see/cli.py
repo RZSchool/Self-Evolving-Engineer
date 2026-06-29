@@ -6,6 +6,7 @@ from typing import Callable
 
 from .command_runner import run_configured_tests
 from .config import ensure_default_config, load_config
+from .dashboard_builder import build_dashboard
 from .git_manager import git_diff, git_status
 from .patch_applier import apply_patch
 from .patch_store import save_model_response
@@ -283,6 +284,12 @@ def show_status() -> None:
     _print(f"Next: {result.get('next_action')}")
 
 
+def generate_dashboard(run_id: str | None = None, open_browser: bool = False) -> None:
+    root = _project_root()
+    html_path = build_dashboard(root, run_id=run_id, open_browser=open_browser)
+    _print(f"Dashboard generated: {html_path}")
+
+
 if app:
 
     @app.command("init")
@@ -321,6 +328,33 @@ if app:
     def status_cmd() -> None:
         show_status()
 
+    @app.command("dashboard")
+    def dashboard_cmd(
+        run_id: str | None = typer.Option(None, "--run-id", help="Render a specific run id"),
+        open_browser: bool = typer.Option(False, "--open", help="Open generated HTML in the default browser"),
+    ) -> None:
+        generate_dashboard(run_id=run_id, open_browser=open_browser)
+
+
+def _parse_dashboard_args(args: list[str]) -> tuple[str | None, bool]:
+    run_id: str | None = None
+    open_browser = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--open":
+            open_browser = True
+            index += 1
+            continue
+        if arg == "--run-id":
+            if index + 1 >= len(args):
+                raise RuntimeError("--run-id requires a value")
+            run_id = args[index + 1]
+            index += 2
+            continue
+        raise RuntimeError(f"Unknown dashboard option: {arg}")
+    return run_id, open_browser
+
 
 def fallback_main(argv: list[str]) -> int:
     commands: dict[str, Callable[[list[str]], None]] = {
@@ -333,9 +367,10 @@ def fallback_main(argv: list[str]) -> int:
         "next": lambda args: next_round(),
         "report": lambda args: generate_report(),
         "status": lambda args: show_status(),
+        "dashboard": lambda args: generate_dashboard(*_parse_dashboard_args(args)),
     }
     if len(argv) < 2 or argv[1] not in commands:
-        _print("Usage: python see.py [init|start|collect|paste|apply|test|next|report|status]")
+        _print("Usage: python see.py [init|start|collect|paste|apply|test|next|report|status|dashboard]")
         return 2
     if argv[1] == "start" and len(argv) < 3:
         _print('Usage: python see.py start "task description"')

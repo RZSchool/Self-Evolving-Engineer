@@ -34,6 +34,7 @@ python see.py test
 python see.py next
 python see.py report
 python see.py status
+python see.py dashboard
 ```
 
 ## One Round Example
@@ -177,6 +178,42 @@ When the current directory is not a git repository, SEE does not crash. Git stat
 
 Inside a real git repository, SEE runs real `git status`, `git diff`, `git apply --check`, `git apply`, and `git diff --stat` commands with `cwd=project_root`.
 
+## Static Dashboard
+
+Generate a local static dashboard:
+
+```bash
+python see.py dashboard
+```
+
+Output:
+
+```text
+.see/dashboard/index.html
+```
+
+Open this file in a browser to review:
+
+- current run
+- rounds
+- Round Package files
+- ask file
+- patch
+- test log
+- round report
+- final report
+
+Optional arguments:
+
+```bash
+python see.py dashboard --run-id <run_id>
+python see.py dashboard --open
+```
+
+`--open` opens the generated local HTML file with the system default browser. It does not read or control browser content.
+
+The dashboard does not call model APIs, read webpages, control webpages, or embed ChatGPT, DeepSeek, or Gemini. It only reads local `.see/runs` evidence files and generates a static HTML file.
+
 ## Current Boundaries
 
 - No OpenAI API.
@@ -194,7 +231,7 @@ Inside a real git repository, SEE runs real `git status`, `git diff`, `git apply
 
 ## Roadmap
 
-- SEE-003: local execution log panel, Round Package browser, diff preview, one-click copy for `02_copy_to_model.txt`.
+- SEE-003: static local dashboard for run status, Round Package files, previews, and reports.
 - SEE-004: web model panel that only opens pages; it must not read or control page content.
 - SEE-005: clipboard assistant.
 - SEE-006: browser extension assistant with explicit user confirmation.

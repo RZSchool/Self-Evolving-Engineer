@@ -4,7 +4,7 @@
 
 ## Current Stage
 
-SEE-002B governance cleanup.
+SEE-003 static dashboard MVP.
 
 SEE-001 and SEE-002 are complete.
 
@@ -106,11 +106,29 @@ Result:
 
 Governance cleanup.
 
-Target:
+Completed:
 
 - add `PROJECT_STATE.md`
 - refine `AGENTS.md`
 - keep tests passing
+
+### SEE-003
+
+Static dashboard MVP.
+
+Completed:
+
+- `see dashboard`
+- static HTML output at `.see/dashboard/index.html`
+- run summary
+- round timeline
+- Round Package file browser
+- ask preview
+- patch preview
+- test log preview
+- round report preview
+- final report preview
+- dashboard_result.json
 
 ## Required Context Recovery Files
 
@@ -151,23 +169,17 @@ Historical rounds must never be overwritten.
 
 ## Next Recommended Stage
 
-SEE-003 should focus on a local UI / execution workbench layer.
+SEE-004 can improve the local static workbench layer.
 
 Recommended scope:
 
-- local execution log panel
-- Round Package file browser
-- ask file viewer
-- patch viewer
-- diff preview
-- test log viewer
-- round report viewer
+- better diff highlighting
+- file tabs
 - one-click copy for `02_copy_to_model.txt`
-- paste model response into UI
-- extract patch from pasted response
-- trigger existing CLI actions from UI
+- save pasted model response into `03_model_response_raw.md`
+- trigger existing CLI actions from the dashboard
 
-Still forbidden in SEE-003 unless explicitly approved:
+Still forbidden in SEE-004 unless explicitly approved:
 
 - model API integration
 - webpage reading
