@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from .action_plan import generate_action_plan
 from .command_runner import run_configured_tests
 from .config import ensure_default_config, load_config
 from .dashboard_builder import build_dashboard
@@ -177,6 +178,13 @@ def preview_patch_command() -> None:
     _print(f"Status: {preview.get('status')}")
 
 
+def plan_command(run_id: str | None = None, round_number: int | None = None) -> None:
+    root = _project_root()
+    target_path, plan = generate_action_plan(root, run_id=run_id, round_number=round_number)
+    _print(f"Action plan generated: {target_path / 'action_plan.md'}")
+    _print(f"Recommended action: {plan.get('recommended_action')}")
+
+
 def apply_patch_command() -> None:
     root = _project_root()
     config = load_config(root)
@@ -333,6 +341,13 @@ if app:
     def preview_patch_cmd() -> None:
         preview_patch_command()
 
+    @app.command("plan")
+    def plan_cmd(
+        run_id: str | None = typer.Option(None, "--run-id", help="Plan for a specific run id"),
+        round_number: int | None = typer.Option(None, "--round", help="Plan for a specific round number"),
+    ) -> None:
+        plan_command(run_id=run_id, round_number=round_number)
+
     @app.command("apply")
     def apply_cmd() -> None:
         apply_patch_command()
@@ -381,6 +396,28 @@ def _parse_dashboard_args(args: list[str]) -> tuple[str | None, bool]:
     return run_id, open_browser
 
 
+def _parse_plan_args(args: list[str]) -> tuple[str | None, int | None]:
+    run_id: str | None = None
+    round_number: int | None = None
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--run-id":
+            if index + 1 >= len(args):
+                raise RuntimeError("--run-id requires a value")
+            run_id = args[index + 1]
+            index += 2
+            continue
+        if arg == "--round":
+            if index + 1 >= len(args):
+                raise RuntimeError("--round requires a value")
+            round_number = int(args[index + 1])
+            index += 2
+            continue
+        raise RuntimeError(f"Unknown plan option: {arg}")
+    return run_id, round_number
+
+
 def fallback_main(argv: list[str]) -> int:
     commands: dict[str, Callable[[list[str]], None]] = {
         "init": lambda args: init_project(),
@@ -389,6 +426,7 @@ def fallback_main(argv: list[str]) -> int:
         "paste": lambda args: paste_response(),
         "import-response": lambda args: import_response_command(args[0] if args else ""),
         "preview-patch": lambda args: preview_patch_command(),
+        "plan": lambda args: plan_command(*_parse_plan_args(args)),
         "apply": lambda args: apply_patch_command(),
         "test": lambda args: test_command(),
         "next": lambda args: next_round(),
@@ -397,7 +435,7 @@ def fallback_main(argv: list[str]) -> int:
         "dashboard": lambda args: generate_dashboard(*_parse_dashboard_args(args)),
     }
     if len(argv) < 2 or argv[1] not in commands:
-        _print("Usage: python see.py [init|start|collect|paste|import-response|preview-patch|apply|test|next|report|status|dashboard]")
+        _print("Usage: python see.py [init|start|collect|paste|import-response|preview-patch|plan|apply|test|next|report|status|dashboard]")
         return 2
     if argv[1] == "start" and len(argv) < 3:
         _print('Usage: python see.py start "task description"')

@@ -29,6 +29,8 @@ ROUND_PACKAGE_FILES = [
     "changed_files.txt",
     "patch_preview.md",
     "patch_preview.json",
+    "action_plan.md",
+    "action_plan.json",
 ]
 
 PREVIEW_FILES = {
@@ -51,6 +53,7 @@ TAB_FILES = {
     "Selected Files": "selected_files.md",
     "Project Tree": "project_tree.txt",
     "Patch Preview": "patch_preview.md",
+    "Action Plan": "action_plan.md",
 }
 
 COMMANDS_BY_STATUS = {
@@ -146,6 +149,44 @@ def _patch_preview_payload(round_path: Path) -> dict[str, str]:
     else:
         parts.append("## patch_preview.json\n\n[missing] patch_preview.json")
     return {"status": "exists", "content": "\n\n".join(parts)}
+
+
+def _action_plan_payload(round_path: Path) -> dict[str, Any]:
+    md_path = round_path / "action_plan.md"
+    json_path = round_path / "action_plan.json"
+    plan_json = read_json(json_path)
+    if not md_path.exists() and not json_path.exists():
+        return {
+            "status": "missing",
+            "content": "No action plan yet. Run: python see.py plan",
+            "recommended_action": "plan",
+            "recommended_commands": ["python see.py plan"],
+            "risk_level": "unknown",
+            "reason": "No action plan has been generated for this round.",
+            "warnings": [],
+            "blocked": False,
+            "evidence_files": [],
+        }
+    content_parts = []
+    if md_path.exists():
+        content_parts.append("## action_plan.md\n\n" + _preview(md_path))
+    else:
+        content_parts.append("## action_plan.md\n\n[missing] action_plan.md")
+    if json_path.exists():
+        content_parts.append("## action_plan.json\n\n" + _preview(json_path))
+    else:
+        content_parts.append("## action_plan.json\n\n[missing] action_plan.json")
+    return {
+        "status": "exists",
+        "content": "\n\n".join(content_parts),
+        "recommended_action": plan_json.get("recommended_action", "unknown"),
+        "recommended_commands": list(plan_json.get("recommended_commands", [])),
+        "risk_level": plan_json.get("risk_level", "unknown"),
+        "reason": plan_json.get("reason", ""),
+        "warnings": list(plan_json.get("warnings", [])),
+        "blocked": bool(plan_json.get("blocked", False)),
+        "evidence_files": list(plan_json.get("evidence_files", [])),
+    }
 
 
 def _base_style() -> str:
@@ -334,6 +375,7 @@ def _render_html(
       <a href="#timeline">Run Timeline</a>
       <a href="#packages">Round Package Files</a>
       <a href="#command-guide">Command Guide</a>
+      <a href="#action-plan">Action Plan</a>
       <a href="#files">Current Round Files</a>
       <a href="#patch-preview">Patch Preview</a>
       <a href="#manual-helper">Manual Model Response Helper</a>
@@ -368,6 +410,20 @@ def _render_html(
         <h2>Command Guide</h2>
         <p class="muted">Copy a suggested command and run it manually in your terminal. This static dashboard never executes local commands.</p>
         <div id="command-list"></div>
+      </section>
+      <section class="panel" id="action-plan">
+        <div class="panel-title">
+          <h2>Action Plan</h2>
+          <button type="button" onclick="copyPre('action-plan-content')">Copy</button>
+        </div>
+        <div class="grid">
+          <div class="kv"><div class="label">Recommended Action</div><div id="action-plan-action"></div></div>
+          <div class="kv"><div class="label">Risk Level</div><div id="action-plan-risk"></div></div>
+          <div class="kv"><div class="label">Blocked</div><div id="action-plan-blocked"></div></div>
+        </div>
+        <p class="muted" id="action-plan-reason"></p>
+        <div id="action-command-list"></div>
+        <pre id="action-plan-content"></pre>
       </section>
       <section class="panel" id="files">
         <div class="panel-title">
@@ -446,6 +502,7 @@ Then paste the full response and type EOF on a single line.</pre>
       document.querySelectorAll('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === selectedTab));
       renderCommandGuide(round);
       renderPatchPreview(round);
+      renderActionPlan(round);
     }}
     function copyText(text) {{
       try {{
@@ -477,6 +534,31 @@ Then paste the full response and type EOF on a single line.</pre>
       const preview = round.patch_preview || {{ status: 'missing', content: 'No patch preview yet. Run: python see.py preview-patch' }};
       document.getElementById('patch-preview-status').innerText = preview.status;
       document.getElementById('patch-preview-content').innerText = preview.content;
+    }}
+    function renderActionPlan(round) {{
+      const plan = round.action_plan || {{ status: 'missing', content: 'No action plan yet. Run: python see.py plan', recommended_commands: ['python see.py plan'] }};
+      document.getElementById('action-plan-action').innerText = plan.recommended_action || '';
+      document.getElementById('action-plan-risk').innerText = plan.risk_level || '';
+      document.getElementById('action-plan-blocked').innerText = String(Boolean(plan.blocked));
+      document.getElementById('action-plan-reason').innerText = plan.reason || '';
+      document.getElementById('action-plan-content').innerText = plan.content || '';
+      const container = document.getElementById('action-command-list');
+      container.innerHTML = '';
+      (plan.recommended_commands || []).forEach((command) => {{
+        const row = document.createElement('div');
+        row.className = 'toolbar';
+        row.style.margin = '8px 0';
+        const pre = document.createElement('pre');
+        pre.style.flex = '1';
+        pre.innerText = command;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.innerText = 'Copy';
+        button.onclick = () => copyText(command);
+        row.appendChild(pre);
+        row.appendChild(button);
+        container.appendChild(row);
+      }});
     }}
     function extractDiffPreview() {{
       const input = document.getElementById('manual-response').value || '';
@@ -544,6 +626,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "files": {name: (round_path / name).exists() for name in ROUND_PACKAGE_FILES},
                 "commands": _commands_for_status(result.get("status")),
                 "patch_preview": _patch_preview_payload(round_path),
+                "action_plan": _action_plan_payload(round_path),
                 "tabs": {
                     label: {
                         "filename": filename,

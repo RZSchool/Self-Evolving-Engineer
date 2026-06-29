@@ -31,6 +31,7 @@ python see.py collect
 python see.py paste
 python see.py import-response model_response.md
 python see.py preview-patch
+python see.py plan
 python see.py apply
 python see.py test
 python see.py next
@@ -305,6 +306,42 @@ python see.py report
 
 The dashboard also displays `patch_preview.md` and `patch_preview.json` when they exist.
 
+## Action Plan
+
+Generate a safe next-step plan:
+
+```bash
+python see.py plan
+```
+
+This creates:
+
+```text
+action_plan.md
+action_plan.json
+```
+
+The action plan explains:
+
+- current round state
+- recommended next action
+- suggested commands
+- risk level
+- whether user confirmation is required
+- evidence files
+- warnings and boundaries
+
+Optional arguments:
+
+```bash
+python see.py plan --run-id <run_id>
+python see.py plan --round 2
+```
+
+The dashboard can display the action plan and copy commands, but it cannot execute commands directly.
+
+`see plan` does not call models, does not read webpages, does not execute apply/test, and does not commit changes.
+
 ## Current Boundaries
 
 - No OpenAI API.
@@ -324,8 +361,9 @@ The dashboard also displays `patch_preview.md` and `patch_preview.json` when the
 
 - SEE-003: static local dashboard for run status, Round Package files, previews, and reports.
 - SEE-004: dashboard interaction enhancements: empty state, tabs, copy buttons, manual response helper.
-- SEE-005: local command triggers with explicit user confirmation, richer diff highlighting, and safety visualization.
-- SEE-006: browser extension assistant with explicit user confirmation.
+- SEE-005: command assistance, response import, patch preview, and dashboard command guide.
+- SEE-006: action plan layer for safe next-step recommendations.
+- SEE-007: richer diff highlighting, status flow, and explicit-confirmation local command runner design.
 
 ## Tests
 

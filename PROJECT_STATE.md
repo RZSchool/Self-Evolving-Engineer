@@ -4,7 +4,7 @@
 
 ## Current Stage
 
-SEE-005 command assistance, response import, and patch preview.
+SEE-006 Action Plan Layer.
 
 SEE-001 and SEE-002 are complete.
 
@@ -178,6 +178,30 @@ Boundaries preserved:
 - no database
 - no automatic git commit
 
+### SEE-006
+
+Action Plan Layer.
+
+Completed:
+
+- `see plan`
+- `action_plan.md`
+- `action_plan.json`
+- status-to-action recommendation mapping
+- Dashboard Action Plan panel
+- README update
+- tests
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:
@@ -217,7 +241,7 @@ Historical rounds must never be overwritten.
 
 ## Next Recommended Stage
 
-SEE-006 can improve local command assistance and review ergonomics.
+SEE-007 can improve local command assistance and review ergonomics.
 
 Recommended scope:
 
@@ -227,7 +251,7 @@ Recommended scope:
 - round status flow chart
 - local file open buttons
 
-Still forbidden in SEE-006 unless explicitly approved:
+Still forbidden in SEE-007 unless explicitly approved:
 
 - model API integration
 - webpage reading
@@ -242,5 +266,5 @@ Latest known validation:
 
 ```bash
 python -m pytest -q
-43 passed
+53 passed
 ```
