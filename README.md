@@ -29,6 +29,8 @@ python see.py init
 python see.py start "fix a bug"
 python see.py collect
 python see.py paste
+python see.py import-response model_response.md
+python see.py preview-patch
 python see.py apply
 python see.py test
 python see.py next
@@ -147,6 +149,33 @@ Supported formats:
 
 If no diff is found, no fake patch is written and `patch_extracted=false`.
 
+## Import Model Response From File
+
+Instead of interactive paste:
+
+```bash
+python see.py import-response model_response.md
+```
+
+This saves the raw response to `03_model_response_raw.md` and extracts `04_response_patch.diff`.
+
+The command does not apply the patch and does not run tests. It rejects binary files and oversized response files.
+
+## Preview Patch Before Apply
+
+```bash
+python see.py preview-patch
+```
+
+This generates:
+
+```text
+patch_preview.md
+patch_preview.json
+```
+
+It does not apply the patch, does not modify business files, and does not run tests.
+
 ## Safety Scan
 
 Before apply, SEE blocks patches that modify:
@@ -253,7 +282,28 @@ python see.py dashboard --open
 
 The dashboard includes current-round file tabs, round switching, copy buttons, and a manual model response helper. The helper can preview and copy an extracted diff from text pasted by the user.
 
-The dashboard does not read model webpages, does not control browsers, does not call model APIs, and does not write model responses directly to Round Package files. Users still save model responses through `python see.py paste`.
+The dashboard does not read model webpages, does not control browsers, does not call model APIs, and does not write model responses directly to Round Package files. Users still save model responses through `python see.py paste` or `python see.py import-response model_response.md`.
+
+### Dashboard Command Guide
+
+The static dashboard can show suggested commands and copy buttons.
+
+It cannot execute local commands directly.
+
+This is intentional for safety.
+
+Suggested commands include:
+
+```bash
+python see.py import-response model_response.md
+python see.py preview-patch
+python see.py apply
+python see.py test
+python see.py next
+python see.py report
+```
+
+The dashboard also displays `patch_preview.md` and `patch_preview.json` when they exist.
 
 ## Current Boundaries
 

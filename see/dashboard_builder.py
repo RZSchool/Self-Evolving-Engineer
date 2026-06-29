@@ -27,6 +27,8 @@ ROUND_PACKAGE_FILES = [
     "collect_result.json",
     "apply_result.log",
     "changed_files.txt",
+    "patch_preview.md",
+    "patch_preview.json",
 ]
 
 PREVIEW_FILES = {
@@ -48,6 +50,19 @@ TAB_FILES = {
     "Result JSON": "10_result.json",
     "Selected Files": "selected_files.md",
     "Project Tree": "project_tree.txt",
+    "Patch Preview": "patch_preview.md",
+}
+
+COMMANDS_BY_STATUS = {
+    "collected": ["python see.py import-response model_response.md"],
+    "response_saved": ["python see.py import-response model_response.md"],
+    "patch_extracted": ["python see.py preview-patch", "python see.py apply"],
+    "patch_blocked": ["python see.py import-response model_response.md"],
+    "patch_check_failed": ["python see.py import-response model_response.md"],
+    "patch_applied": ["python see.py test"],
+    "tests_failed": ["python see.py next", "python see.py dashboard --open"],
+    "tests_passed": ["python see.py report"],
+    "reported": ["python see.py status"],
 }
 
 
@@ -107,6 +122,30 @@ def _render_preview(section_id: str, title: str, content: str) -> str:
       <pre id="{section_id}-pre">{escaped}</pre>
     </section>
     """
+
+
+def _commands_for_status(status: str | None) -> list[str]:
+    return COMMANDS_BY_STATUS.get(str(status or "created"), ["python see.py collect"])
+
+
+def _patch_preview_payload(round_path: Path) -> dict[str, str]:
+    md_path = round_path / "patch_preview.md"
+    json_path = round_path / "patch_preview.json"
+    if not md_path.exists() and not json_path.exists():
+        return {
+            "status": "missing",
+            "content": "No patch preview yet. Run: python see.py preview-patch",
+        }
+    parts = []
+    if md_path.exists():
+        parts.append("## patch_preview.md\n\n" + _preview(md_path))
+    else:
+        parts.append("## patch_preview.md\n\n[missing] patch_preview.md")
+    if json_path.exists():
+        parts.append("## patch_preview.json\n\n" + _preview(json_path))
+    else:
+        parts.append("## patch_preview.json\n\n[missing] patch_preview.json")
+    return {"status": "exists", "content": "\n\n".join(parts)}
 
 
 def _base_style() -> str:
@@ -294,7 +333,9 @@ def _render_html(
       <a href="#summary">Project Summary</a>
       <a href="#timeline">Run Timeline</a>
       <a href="#packages">Round Package Files</a>
+      <a href="#command-guide">Command Guide</a>
       <a href="#files">Current Round Files</a>
+      <a href="#patch-preview">Patch Preview</a>
       <a href="#manual-helper">Manual Model Response Helper</a>
       <a href="#final-report">Final Report</a>
       <h2>Rounds</h2>
@@ -323,6 +364,11 @@ def _render_html(
       <div id="packages">
         {''.join(package_sections)}
       </div>
+      <section class="panel" id="command-guide">
+        <h2>Command Guide</h2>
+        <p class="muted">Copy a suggested command and run it manually in your terminal. This static dashboard never executes local commands.</p>
+        <div id="command-list"></div>
+      </section>
       <section class="panel" id="files">
         <div class="panel-title">
           <h2>Current Round Files</h2>
@@ -334,9 +380,21 @@ def _render_html(
         </div>
         <pre id="tab-content"></pre>
       </section>
+      <section class="panel" id="patch-preview">
+        <div class="panel-title">
+          <h2>Patch Preview / Safety Preview</h2>
+          <button type="button" onclick="copyPre('patch-preview-content')">Copy</button>
+        </div>
+        <p class="muted" id="patch-preview-status"></p>
+        <pre id="patch-preview-content"></pre>
+      </section>
       <section class="panel" id="manual-helper">
         <h2>Manual Model Response Helper</h2>
         <p class="muted">Paste a model response here to preview and copy an extracted diff. This static dashboard cannot write Round Package files.</p>
+        <pre>Recommended file workflow:
+1. Save the web model response as model_response.md
+2. Run: python see.py import-response model_response.md
+3. Run: python see.py preview-patch</pre>
         <textarea id="manual-response" placeholder="Paste ChatGPT / DeepSeek / Gemini response here"></textarea>
         <div class="toolbar" style="margin: 10px 0;">
           <button type="button" onclick="extractDiffPreview()">Extract Diff Preview</button>
@@ -386,6 +444,39 @@ Then paste the full response and type EOF on a single line.</pre>
       document.getElementById('tab-status').innerText = `Round ${{String(round.round_number).padStart(3, '0')}} / ${{selectedTab}} / ${{tab.status}}`;
       document.getElementById('tab-content').innerText = tab.content;
       document.querySelectorAll('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === selectedTab));
+      renderCommandGuide(round);
+      renderPatchPreview(round);
+    }}
+    function copyText(text) {{
+      try {{
+        navigator.clipboard.writeText(text);
+      }} catch (err) {{
+        alert('Copy failed. Please select and copy manually.');
+      }}
+    }}
+    function renderCommandGuide(round) {{
+      const container = document.getElementById('command-list');
+      container.innerHTML = '';
+      (round.commands || []).forEach((command) => {{
+        const row = document.createElement('div');
+        row.className = 'toolbar';
+        row.style.margin = '8px 0';
+        const pre = document.createElement('pre');
+        pre.style.flex = '1';
+        pre.innerText = command;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.innerText = 'Copy';
+        button.onclick = () => copyText(command);
+        row.appendChild(pre);
+        row.appendChild(button);
+        container.appendChild(row);
+      }});
+    }}
+    function renderPatchPreview(round) {{
+      const preview = round.patch_preview || {{ status: 'missing', content: 'No patch preview yet. Run: python see.py preview-patch' }};
+      document.getElementById('patch-preview-status').innerText = preview.status;
+      document.getElementById('patch-preview-content').innerText = preview.content;
     }}
     function extractDiffPreview() {{
       const input = document.getElementById('manual-response').value || '';
@@ -451,6 +542,8 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
                 "round_number": _round_number(round_path),
                 "result": result,
                 "files": {name: (round_path / name).exists() for name in ROUND_PACKAGE_FILES},
+                "commands": _commands_for_status(result.get("status")),
+                "patch_preview": _patch_preview_payload(round_path),
                 "tabs": {
                     label: {
                         "filename": filename,

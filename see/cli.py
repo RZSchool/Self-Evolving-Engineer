@@ -9,11 +9,13 @@ from .config import ensure_default_config, load_config
 from .dashboard_builder import build_dashboard
 from .git_manager import git_diff, git_status
 from .patch_applier import apply_patch
+from .patch_preview import preview_current_patch
 from .patch_store import save_model_response
 from .paths import config_path, current_run_path, runs_dir, see_dir, templates_dir
 from .project_reader import build_project_tree, build_selected_files
 from .prompt_builder import build_ask
 from .report_builder import build_final_report, write_round_report
+from .response_importer import import_response_file
 from .run_state import (
     create_next_round,
     create_run,
@@ -158,6 +160,21 @@ def paste_response() -> None:
     )
     write_round_report(run_path, round_path)
     _print("Patch extracted." if extracted else "No diff patch found; raw response was saved.")
+
+
+def import_response_command(file_path: str) -> None:
+    root = _project_root()
+    round_path = import_response_file(root, Path(file_path))
+    write_round_report(current_run_dir(root), round_path)
+    _print(f"Imported model response: {file_path}")
+
+
+def preview_patch_command() -> None:
+    root = _project_root()
+    round_path, preview = preview_current_patch(root)
+    write_round_report(current_run_dir(root), round_path)
+    _print(f"Patch preview generated: {round_path / 'patch_preview.md'}")
+    _print(f"Status: {preview.get('status')}")
 
 
 def apply_patch_command() -> None:
@@ -308,6 +325,14 @@ if app:
     def paste_cmd() -> None:
         paste_response()
 
+    @app.command("import-response")
+    def import_response_cmd(file_path: str) -> None:
+        import_response_command(file_path)
+
+    @app.command("preview-patch")
+    def preview_patch_cmd() -> None:
+        preview_patch_command()
+
     @app.command("apply")
     def apply_cmd() -> None:
         apply_patch_command()
@@ -362,6 +387,8 @@ def fallback_main(argv: list[str]) -> int:
         "start": lambda args: start_run(" ".join(args).strip()),
         "collect": lambda args: collect_context(),
         "paste": lambda args: paste_response(),
+        "import-response": lambda args: import_response_command(args[0] if args else ""),
+        "preview-patch": lambda args: preview_patch_command(),
         "apply": lambda args: apply_patch_command(),
         "test": lambda args: test_command(),
         "next": lambda args: next_round(),
@@ -370,10 +397,13 @@ def fallback_main(argv: list[str]) -> int:
         "dashboard": lambda args: generate_dashboard(*_parse_dashboard_args(args)),
     }
     if len(argv) < 2 or argv[1] not in commands:
-        _print("Usage: python see.py [init|start|collect|paste|apply|test|next|report|status|dashboard]")
+        _print("Usage: python see.py [init|start|collect|paste|import-response|preview-patch|apply|test|next|report|status|dashboard]")
         return 2
     if argv[1] == "start" and len(argv) < 3:
         _print('Usage: python see.py start "task description"')
+        return 2
+    if argv[1] == "import-response" and len(argv) < 3:
+        _print("Usage: python see.py import-response <file_path>")
         return 2
     try:
         commands[argv[1]](argv[2:])

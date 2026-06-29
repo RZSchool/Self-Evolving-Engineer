@@ -169,3 +169,23 @@ def test_dashboard_open_uses_local_html_uri(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr("see.dashboard_builder.webbrowser.open", fake_open)
     html_path = build_dashboard(tmp_path, open_browser=True)
     assert opened == [html_path.resolve().as_uri()]
+
+
+def test_dashboard_includes_command_guide(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "Command Guide" in html
+    assert "python see.py preview-patch" in html
+    assert "static dashboard never executes local commands" in html
+
+
+def test_dashboard_includes_patch_preview_files(tmp_path: Path) -> None:
+    run_path = make_dashboard_run(tmp_path)
+    round_path = run_path / "round_001"
+    (round_path / "patch_preview.md").write_text("# Patch Preview\n\nsafe\n", encoding="utf-8")
+    (round_path / "patch_preview.json").write_text('{"status": "safe"}\n', encoding="utf-8")
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "Patch Preview / Safety Preview" in html
+    assert "patch_preview.md" in html
+    assert "patch_preview.json" in html
+    assert "# Patch Preview" in html
