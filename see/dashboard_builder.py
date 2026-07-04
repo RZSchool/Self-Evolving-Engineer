@@ -70,6 +70,34 @@ COMMANDS_BY_STATUS = {
     "reported": ["python see.py status"],
 }
 
+STATE_FLOW = [
+    "created",
+    "collected",
+    "response_saved",
+    "patch_extracted",
+    "patch_applied",
+    "tests_passed",
+    "reported",
+]
+
+FAILURE_STATES = [
+    "patch_blocked",
+    "patch_check_failed",
+    "tests_failed",
+]
+
+PATCH_READY_STATES = {
+    "patch_extracted",
+    "patch_blocked",
+    "patch_check_failed",
+    "patch_applied",
+    "tests_failed",
+    "tests_passed",
+    "reported",
+}
+
+TESTED_STATES = {"tests_failed", "tests_passed", "reported"}
+
 
 def _escape(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
@@ -133,13 +161,63 @@ def _commands_for_status(status: str | None) -> list[str]:
     return COMMANDS_BY_STATUS.get(str(status or "created"), ["python see.py collect"])
 
 
+def _highlight_diff_text(text: str) -> str:
+    rendered = []
+    for line in text.splitlines():
+        css_class = ""
+        if line.startswith("diff --git"):
+            css_class = "diff-file"
+        elif line.startswith("@@"):
+            css_class = "diff-hunk"
+        elif line.startswith("index ") or line.startswith("+++") or line.startswith("---"):
+            css_class = "diff-meta"
+        elif line.startswith("+"):
+            css_class = "diff-added"
+        elif line.startswith("-"):
+            css_class = "diff-removed"
+        escaped = _escape(line)
+        if css_class:
+            rendered.append(f'<span class="{css_class}">{escaped}</span>')
+        else:
+            rendered.append(escaped)
+    if text.endswith("\n"):
+        rendered.append("")
+    return "\n".join(rendered)
+
+
+def _should_highlight_tab(label: str, filename: str) -> bool:
+    return label in {"Patch", "Patch Preview", "Git Diff Before", "Git Diff After"} or filename.endswith(".diff")
+
+
+def _core_files_for_status(status: str | None) -> set[str]:
+    current_status = str(status or "created")
+    core_files = {"01_ask_chatgpt.md", "02_copy_to_model.txt", "10_result.json"}
+    if current_status in PATCH_READY_STATES:
+        core_files.add("04_response_patch.diff")
+    if current_status in TESTED_STATES:
+        core_files.add("08_test_after.log")
+    return core_files
+
+
+def _package_health(status: str | None, files: dict[str, bool]) -> str:
+    core_files = _core_files_for_status(status)
+    missing_core = [name for name in core_files if not files.get(name, False)]
+    if {"01_ask_chatgpt.md", "02_copy_to_model.txt", "10_result.json"} & set(missing_core):
+        return "incomplete"
+    if missing_core:
+        return "warning"
+    return "healthy"
+
+
 def _patch_preview_payload(round_path: Path) -> dict[str, str]:
     md_path = round_path / "patch_preview.md"
     json_path = round_path / "patch_preview.json"
     if not md_path.exists() and not json_path.exists():
+        content = "No patch preview yet. Run: python see.py preview-patch"
         return {
             "status": "missing",
-            "content": "No patch preview yet. Run: python see.py preview-patch",
+            "content": content,
+            "html_content": _escape(content),
         }
     parts = []
     if md_path.exists():
@@ -150,7 +228,8 @@ def _patch_preview_payload(round_path: Path) -> dict[str, str]:
         parts.append("## patch_preview.json\n\n" + _preview(json_path))
     else:
         parts.append("## patch_preview.json\n\n[missing] patch_preview.json")
-    return {"status": "exists", "content": "\n\n".join(parts)}
+    content = "\n\n".join(parts)
+    return {"status": "exists", "content": content, "html_content": _highlight_diff_text(content)}
 
 
 def _action_plan_payload(round_path: Path) -> dict[str, Any]:
@@ -167,6 +246,7 @@ def _action_plan_payload(round_path: Path) -> dict[str, Any]:
             "reason": "No action plan has been generated for this round.",
             "warnings": [],
             "blocked": False,
+            "requires_user_confirmation": False,
             "evidence_files": [],
         }
     content_parts = []
@@ -187,6 +267,7 @@ def _action_plan_payload(round_path: Path) -> dict[str, Any]:
         "reason": plan_json.get("reason", ""),
         "warnings": list(plan_json.get("warnings", [])),
         "blocked": bool(plan_json.get("blocked", False)),
+        "requires_user_confirmation": bool(plan_json.get("requires_user_confirmation", False)),
         "evidence_files": list(plan_json.get("evidence_files", [])),
     }
 
@@ -204,6 +285,8 @@ def _base_style() -> str:
       --accent: #5cc8ff;
       --ok: #76d391;
       --bad: #ff7a7a;
+      --warn: #ffd166;
+      --purple: #c3a6ff;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }
@@ -230,6 +313,28 @@ def _base_style() -> str:
     .exists { color: var(--ok); }
     .missing, .failed, .blocked { color: var(--bad); }
     .passed { color: var(--ok); }
+    .diff-added { color: #8df0a6; background: rgba(45, 164, 78, 0.16); display: block; }
+    .diff-removed { color: #ff9d9d; background: rgba(248, 81, 73, 0.16); display: block; }
+    .diff-hunk { color: #c3a6ff; background: rgba(163, 113, 247, 0.16); display: block; }
+    .diff-file { color: #7dd3fc; font-weight: 700; display: block; }
+    .diff-meta { color: var(--muted); display: block; }
+    .state-flow { display: flex; flex-wrap: wrap; gap: 6px; }
+    .state-pill { border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; color: var(--muted); }
+    .state-current { border-color: var(--accent); color: var(--accent); background: rgba(92, 200, 255, 0.12); }
+    .state-failure { border-color: rgba(255, 122, 122, 0.55); color: #ffadad; }
+    .file-exists { color: var(--ok); }
+    .file-missing { color: var(--bad); }
+    .package-health { font-weight: 700; }
+    .package-health-healthy { color: var(--ok); }
+    .package-health-warning { color: var(--warn); }
+    .package-health-incomplete { color: var(--bad); }
+    .core-warning { color: var(--warn); font-weight: 700; }
+    .risk-low { color: var(--ok); }
+    .risk-medium { color: var(--warn); }
+    .risk-high { color: var(--bad); }
+    .blocked-true { color: var(--bad); font-weight: 700; }
+    .blocked-false { color: var(--ok); }
+    .warning-box { border: 1px solid var(--bad); background: rgba(255, 122, 122, 0.12); color: #ffd4d4; border-radius: 6px; padding: 10px; margin: 10px 0; }
     .panel-title, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     button { background: #243241; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
     button.active { border-color: var(--accent); color: var(--accent); }
@@ -298,13 +403,17 @@ def _render_error_page(run_id: str) -> str:
     return _render_message_page("SEE Dashboard - Run Not Found", f"Run not found: {run_id}", "")
 
 
-def _dashboard_metadata() -> dict[str, Any]:
+def _dashboard_metadata(package_health: str = "incomplete") -> dict[str, Any]:
     return {
         "layout": "three_column_static_workbench",
         "left_panel": True,
         "center_panel": True,
         "right_panel": True,
         "web_model_links": True,
+        "diff_highlighting": True,
+        "state_flow": True,
+        "package_health": package_health,
+        "action_plan_risk_visible": True,
         "executes_local_commands": False,
         "embeds_model_webpages": False,
     }
@@ -317,11 +426,38 @@ def _tab_payload(run_path: Path, round_path: Path, label: str, filename: str) ->
     else:
         path = round_path / filename
         display_name = filename
+    content = _preview(path)
     return {
         "filename": display_name,
         "status": "exists" if path.exists() else "missing",
-        "content": _preview(path),
+        "content": content,
+        "html_content": _highlight_diff_text(content) if _should_highlight_tab(label, display_name) else _escape(content),
     }
+
+
+def _render_state_flow(current_status: str | None) -> str:
+    active = str(current_status or "created")
+    primary = []
+    for state in STATE_FLOW:
+        classes = ["state-pill"]
+        if state == active:
+            classes.append("state-current")
+        primary.append(f'<span class="{" ".join(classes)}">{_escape(state)}</span>')
+    failures = []
+    for state in FAILURE_STATES:
+        classes = ["state-pill", "state-failure"]
+        if state == active:
+            classes.append("state-current")
+        failures.append(f'<span class="{" ".join(classes)}">{_escape(state)}</span>')
+    return (
+        '<div class="state-flow">'
+        + '<span class="muted">Main:</span>'
+        + " ".join(primary)
+        + '</div><div class="state-flow" style="margin-top: 8px;">'
+        + '<span class="muted">Failure:</span>'
+        + " ".join(failures)
+        + "</div>"
+    )
 
 
 def _render_html(
@@ -334,6 +470,10 @@ def _render_html(
     final_report: str,
 ) -> str:
     config = load_config(root)
+    first_round = int(meta.get("current_round", 1))
+    current_item = next((item for item in rounds if item["round_number"] == first_round), rounds[0] if rounds else None)
+    current_status = current_item["result"].get("status") if current_item else "created"
+    state_flow = _render_state_flow(current_status)
     nav_items = "\n".join(
         f'<button class="round-button" type="button" data-round="{item["round_number"]}" '
         f'onclick="selectRound({item["round_number"]})">Round {item["round_number"]:03d} - '
@@ -355,16 +495,21 @@ def _render_html(
     )
     package_sections = []
     for item in rounds:
-        rows = "\n".join(
-            f'<tr><td>{_escape(name)}</td><td class="{ "exists" if exists else "missing" }">'
-            f'{"exists" if exists else "missing"}</td></tr>'
-            for name, exists in item["files"].items()
-        )
+        row_parts = []
+        for name, exists, warning in item["file_rows"]:
+            status_class = "file-exists" if exists else "file-missing"
+            status_text = "exists" if exists else "missing"
+            warning_text = '<span class="core-warning">warning</span>' if warning else ""
+            row_parts.append(
+                f'<tr><td>{_escape(name)}</td><td class="{status_class}">{status_text}</td><td>{warning_text}</td></tr>'
+            )
+        rows = "\n".join(row_parts)
         package_sections.append(
             f"""
             <section class="panel" id="round-{item["round_number"]:03d}">
               <h2>Round {item["round_number"]:03d} Package Files</h2>
-              <table><thead><tr><th>File</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table>
+              <p>Package Health: <span class="package-health package-health-{_escape(item["package_health"])}">{_escape(item["package_health"])}</span></p>
+              <table><thead><tr><th>File</th><th>Status</th><th>Core Warning</th></tr></thead><tbody>{rows}</tbody></table>
             </section>
             """
         )
@@ -376,7 +521,6 @@ def _render_html(
         final_report_section = _render_preview("final-report", "Final Report", final_report)
     else:
         final_report_section = _render_preview("final-report", "Final Report", "[missing] final_report.md")
-    first_round = int(meta.get("current_round", 1))
     dashboard_data = {
         "run_id": run_id,
         "project_root": str(root),
@@ -413,6 +557,10 @@ def _render_html(
         <div class="kv"><div class="label">Current Round</div>{_escape(meta.get("current_round"))}</div>
         <div class="kv"><div class="label">Max Rounds</div>{_escape(meta.get("max_rounds"))}</div>
       </section>
+      <section class="panel" id="state-flow">
+        <h2>State Flow</h2>
+        {state_flow}
+      </section>
       <section class="panel" id="action-plan">
         <div class="panel-title">
           <h2>Action Plan</h2>
@@ -420,9 +568,11 @@ def _render_html(
         </div>
         <div class="grid">
           <div class="kv"><div class="label">Recommended Action</div><div id="action-plan-action"></div></div>
-          <div class="kv"><div class="label">Risk Level</div><div id="action-plan-risk"></div></div>
+          <div class="kv"><div class="label">Risk</div><div id="action-plan-risk"></div></div>
           <div class="kv"><div class="label">Blocked</div><div id="action-plan-blocked"></div></div>
+          <div class="kv"><div class="label">Requires User Confirmation</div><div id="action-plan-confirmation"></div></div>
         </div>
+        <div class="warning-box" id="action-plan-blocked-warning" style="display: none;">Do not apply this patch. Regenerate or review manually.</div>
         <p class="muted" id="action-plan-reason"></p>
         <div id="action-command-list"></div>
         <pre id="action-plan-content"></pre>
@@ -553,7 +703,7 @@ Dashboard cannot execute local commands.</pre>
       if (!round) return;
       const tab = round.tabs[selectedTab] || {{ status: 'missing', content: 'missing' }};
       document.getElementById('tab-status').innerText = `Round ${{String(round.round_number).padStart(3, '0')}} / ${{selectedTab}} / ${{tab.status}}`;
-      document.getElementById('tab-content').innerText = tab.content;
+      document.getElementById('tab-content').innerHTML = tab.html_content || tab.content || '';
       document.querySelectorAll('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === selectedTab));
       renderCommandGuide(round);
       renderPatchPreview(round);
@@ -586,15 +736,24 @@ Dashboard cannot execute local commands.</pre>
       }});
     }}
     function renderPatchPreview(round) {{
-      const preview = round.patch_preview || {{ status: 'missing', content: 'No patch preview yet. Run: python see.py preview-patch' }};
+      const preview = round.patch_preview || {{ status: 'missing', content: 'No patch preview yet. Run: python see.py preview-patch', html_content: 'No patch preview yet. Run: python see.py preview-patch' }};
       document.getElementById('patch-preview-status').innerText = preview.status;
-      document.getElementById('patch-preview-content').innerText = preview.content;
+      document.getElementById('patch-preview-content').innerHTML = preview.html_content || preview.content;
     }}
     function renderActionPlan(round) {{
       const plan = round.action_plan || {{ status: 'missing', content: 'No action plan yet. Run: python see.py plan', recommended_commands: ['python see.py plan'] }};
+      const risk = plan.risk_level || 'unknown';
+      const blocked = Boolean(plan.blocked);
+      const confirmation = Boolean(plan.requires_user_confirmation);
       document.getElementById('action-plan-action').innerText = plan.recommended_action || '';
-      document.getElementById('action-plan-risk').innerText = plan.risk_level || '';
-      document.getElementById('action-plan-blocked').innerText = String(Boolean(plan.blocked));
+      const riskEl = document.getElementById('action-plan-risk');
+      riskEl.innerText = `Risk: ${{risk}}`;
+      riskEl.className = `risk-${{risk}}`;
+      const blockedEl = document.getElementById('action-plan-blocked');
+      blockedEl.innerText = `Blocked: ${{String(blocked)}}`;
+      blockedEl.className = blocked ? 'blocked-true' : 'blocked-false';
+      document.getElementById('action-plan-confirmation').innerText = `Requires User Confirmation: ${{String(confirmation)}}`;
+      document.getElementById('action-plan-blocked-warning').style.display = blocked ? 'block' : 'none';
       document.getElementById('action-plan-reason').innerText = plan.reason || '';
       document.getElementById('action-plan-content').innerText = plan.content || '';
       const container = document.getElementById('action-command-list');
@@ -676,11 +835,19 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         result = read_json(result_path(round_path))
         if not result:
             result = {"status": "missing", "next_action": "inspect round package"}
+        files = {name: (round_path / name).exists() for name in ROUND_PACKAGE_FILES}
+        core_files = _core_files_for_status(result.get("status"))
+        health = _package_health(result.get("status"), files)
         rounds.append(
             {
                 "round_number": _round_number(round_path),
                 "result": result,
-                "files": {name: (round_path / name).exists() for name in ROUND_PACKAGE_FILES},
+                "files": files,
+                "file_rows": [
+                    (name, exists, (name in core_files and not exists))
+                    for name, exists in files.items()
+                ],
+                "package_health": health,
                 "commands": _commands_for_status(result.get("status")),
                 "patch_preview": _patch_preview_payload(round_path),
                 "action_plan": _action_plan_payload(round_path),
@@ -696,6 +863,10 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         for title, filename in PREVIEW_FILES.items()
     }
     final_report = _preview(run_path / "final_report.md") if (run_path / "final_report.md").exists() else ""
+    current_package_health = next(
+        (item["package_health"] for item in rounds if item["round_number"] == current_round),
+        rounds[0]["package_health"] if rounds else "incomplete",
+    )
     result = {
         "status": "generated",
         "dashboard_path": ".see/dashboard/index.html",
@@ -703,7 +874,7 @@ def build_dashboard(root: Path, run_id: str | None = None, open_browser: bool = 
         "rounds_count": len(rounds),
         "current_round": current_round,
         "generated_at": iso_now(),
-        **_dashboard_metadata(),
+        **_dashboard_metadata(current_package_health),
     }
     return _write_dashboard(
         root,

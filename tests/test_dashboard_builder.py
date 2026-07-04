@@ -46,7 +46,16 @@ def make_dashboard_run(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     (round_path / "01_ask_chatgpt.md").write_text("# Ask\nPlease patch.\n", encoding="utf-8")
-    (round_path / "04_response_patch.diff").write_text("diff --git a/a.py b/a.py\n", encoding="utf-8")
+    (round_path / "04_response_patch.diff").write_text(
+        "diff --git a/a.py b/a.py\n"
+        "index 1111111..2222222 100644\n"
+        "--- a/a.py\n"
+        "+++ b/a.py\n"
+        "@@ -1 +1 @@\n"
+        "-old\n"
+        "+new\n",
+        encoding="utf-8",
+    )
     (round_path / "08_test_after.log").write_text("Tests not run.\n", encoding="utf-8")
     (round_path / "09_round_report.md").write_text("# Round 001 Report\n", encoding="utf-8")
     return run_path
@@ -250,6 +259,97 @@ def test_dashboard_evidence_tabs_include_action_plan_and_result_json(tmp_path: P
 
 
 def test_dashboard_no_iframe(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "<iframe" not in html.lower()
+
+
+def test_dashboard_diff_highlighting_classes(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "diff-added" in html
+    assert "diff-removed" in html
+    assert "diff-hunk" in html
+    assert "diff-file" in html
+    assert "diff-meta" in html
+
+
+def test_dashboard_state_flow(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "State Flow" in html
+    assert "created" in html
+    assert "collected" in html
+    assert "response_saved" in html
+    assert "patch_extracted" in html
+    assert "patch_applied" in html
+    assert "tests_passed" in html
+    assert "tests_failed" in html
+    assert "reported" in html
+    assert "state-current" in html
+
+
+def test_dashboard_package_health(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert "Package Health" in html
+    assert data["package_health"] in {"healthy", "warning", "incomplete"}
+
+
+def test_dashboard_file_status_classes(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "file-exists" in html
+    assert "file-missing" in html
+
+
+def test_dashboard_action_plan_risk_classes(tmp_path: Path) -> None:
+    run_path = make_dashboard_run(tmp_path)
+    round_path = run_path / "round_001"
+    (round_path / "action_plan.json").write_text(
+        json.dumps(
+            {
+                "recommended_action": "apply",
+                "recommended_commands": ["python see.py apply"],
+                "risk_level": "high",
+                "blocked": False,
+                "requires_user_confirmation": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "risk-low" in html
+    assert "risk-medium" in html
+    assert "risk-high" in html
+    assert "Requires User Confirmation" in html
+
+
+def test_dashboard_blocked_patch_warning(tmp_path: Path) -> None:
+    run_path = make_dashboard_run(tmp_path)
+    round_path = run_path / "round_001"
+    (round_path / "action_plan.json").write_text(
+        json.dumps({"risk_level": "high", "blocked": True, "requires_user_confirmation": True}),
+        encoding="utf-8",
+    )
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "blocked-true" in html
+    assert "Do not apply this patch. Regenerate or review manually." in html
+
+
+def test_dashboard_result_readability_metadata(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    build_dashboard(tmp_path)
+    data = json.loads((tmp_path / ".see" / "dashboard" / "dashboard_result.json").read_text(encoding="utf-8"))
+    assert data["diff_highlighting"] is True
+    assert data["state_flow"] is True
+    assert data["action_plan_risk_visible"] is True
+    assert data["executes_local_commands"] is False
+    assert data["embeds_model_webpages"] is False
+
+
+def test_dashboard_still_has_no_iframe(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
     assert "<iframe" not in html.lower()

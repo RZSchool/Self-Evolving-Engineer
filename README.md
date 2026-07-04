@@ -320,6 +320,20 @@ SEE does not read, scrape, or control model webpages.
 
 The dashboard cannot execute local commands directly.
 
+## Dashboard Readability Features
+
+The static dashboard includes:
+
+- diff highlighting
+- round state flow
+- package health
+- action plan risk display
+- file existence indicators
+
+These features are display-only.
+
+The dashboard still cannot execute local commands, read model webpages, control model webpages, or call model APIs.
+
 ## Action Plan
 
 Generate a safe next-step plan:
@@ -378,7 +392,8 @@ The dashboard can display the action plan and copy commands, but it cannot execu
 - SEE-005: command assistance, response import, patch preview, and dashboard command guide.
 - SEE-006: action plan layer for safe next-step recommendations.
 - SEE-007: static three-column workbench prototype.
-- SEE-008: richer diff highlighting, status flow, and explicit-confirmation local command runner design.
+- SEE-008: dashboard readability, diff highlighting, state flow, and package health.
+- SEE-009: command confirmation design document and local command execution safety plan.
 
 ## Tests
 

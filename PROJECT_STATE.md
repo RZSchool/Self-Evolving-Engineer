@@ -4,9 +4,9 @@
 
 ## Current Stage
 
-SEE-007 static three-column workbench prototype.
+SEE-008 dashboard readability and state visualization.
 
-SEE-001 through SEE-007 are complete.
+SEE-001 through SEE-008 are complete.
 
 ## Product Definition
 
@@ -228,6 +228,32 @@ Boundaries preserved:
 - no automatic git commit
 - Dashboard does not execute commands
 
+### SEE-008
+
+Dashboard readability and state visualization.
+
+Completed:
+
+- diff highlighting
+- state flow
+- package health
+- action plan risk display
+- file existence indicators
+- dashboard_result metadata update
+- README update
+- tests
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no embedded model webpages
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:
@@ -267,17 +293,17 @@ Historical rounds must never be overwritten.
 
 ## Next Recommended Stage
 
-SEE-008 can improve static review ergonomics and command confirmation design.
+SEE-009 can define command confirmation and local execution safety design.
 
 Recommended scope:
 
 - better diff highlighting
-- patch safety check visualization
-- round status flow chart
-- local static UI interaction refinements
 - command confirmation design document
+- local command execution safety plan
+- dry-run-first command UX
+- local static UI interaction refinements
 
-Still forbidden in SEE-008 unless explicitly approved:
+Still forbidden in SEE-009 unless explicitly approved:
 
 - model API integration
 - webpage reading
@@ -292,5 +318,5 @@ Latest known validation:
 
 ```bash
 python -m pytest -q
-59 passed
+67 passed
 ```
