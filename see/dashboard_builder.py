@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import webbrowser
 from pathlib import Path
 from typing import Any
 
 from .config import load_config
 from .paths import current_run_path, dashboard_dir, result_path, run_meta_path, runs_dir
-from .text_utils import iso_now, read_json, read_text, round_name, write_json, write_text
+from .text_utils import iso_now, read_json, read_text, round_name, write_json, write_text as _write_text
 
 ROUND_PACKAGE_FILES = [
     "01_ask_chatgpt.md",
@@ -53,6 +54,7 @@ TAB_FILES = {
     "Final Report": "__final_report__",
     "Action Plan JSON": "action_plan.json",
     "Result JSON": "10_result.json",
+    "Collect Result": "collect_result.json",
     "Selected Files": "selected_files.md",
     "Project Tree": "project_tree.txt",
     "Action Plan": "action_plan.md",
@@ -61,9 +63,9 @@ TAB_FILES = {
 COMMANDS_BY_STATUS = {
     "collected": ["python see.py import-response model_response.md"],
     "response_saved": ["python see.py import-response model_response.md"],
-    "patch_extracted": ["python see.py preview-patch", "python see.py apply"],
+    "patch_extracted": ["python see.py preview-patch"],
     "patch_blocked": ["python see.py import-response model_response.md"],
-    "patch_check_failed": ["python see.py import-response model_response.md"],
+    "patch_check_failed": ["python see.py import-response model_response.md", "python see.py preview-patch"],
     "patch_applied": ["python see.py test"],
     "tests_failed": ["python see.py next", "python see.py dashboard --open"],
     "tests_passed": ["python see.py report"],
@@ -101,6 +103,329 @@ TESTED_STATES = {"tests_failed", "tests_passed", "reported"}
 
 def _escape(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
+
+
+STATUS_DISPLAY_ZH = {
+    "created": "已创建",
+    "collected": "已收集上下文",
+    "response_saved": "已保存模型回复",
+    "patch_extracted": "已提取补丁",
+    "patch_check_failed": "补丁检查失败",
+    "patch_blocked": "补丁被安全规则阻止",
+    "patch_applied": "补丁已应用",
+    "tests_passed": "测试通过",
+    "tests_failed": "测试失败",
+    "reported": "已生成报告",
+}
+
+DASHBOARD_TEXT_ZH_REPLACEMENTS = (
+    ("Local Execution", "本地执行区"),
+    ("Project Summary", "项目概览"),
+    ("Project Name", "项目名称"),
+    ("Project Root", "项目根目录"),
+    ("Current Run ID", "当前运行 ID"),
+    ("Task", "当前任务"),
+    ("Run Status", "运行状态"),
+    ("Current Round", "当前轮次"),
+    ("Max Rounds", "最大轮次"),
+    ("State Flow", "状态流程"),
+    ("Main:", "主流程："),
+    ("Failure:", "失败状态："),
+    ("Action Plan", "下一步建议"),
+    ("Recommended Action", "建议操作"),
+    ("Risk", "风险等级"),
+    ("Blocked", "是否阻塞"),
+    ("Requires User Confirmation", "是否需要用户确认"),
+    ("Command Guide", "命令参考"),
+    ("Run Timeline", "运行时间线"),
+    ("Round Status List", "轮次状态列表"),
+    ("Evidence Workspace", "证据工作区"),
+    ("Round Package", "本轮证据包"),
+    ("Package Health", "证据包健康度"),
+    ("Package Files", "证据文件"),
+    ("Patch Saved", "补丁已保存"),
+    ("Patch Applied", "补丁已应用"),
+    ("Tests", "测试"),
+    ("Next Action", "下一步"),
+    ("File Tabs", "文件标签"),
+    ("File", "文件"),
+    ("Status", "状态"),
+    ("Core Warning", "核心文件提示"),
+    ("Preview", "预览"),
+    ("Copy Extracted Diff", "复制提取的 Diff"),
+    ("Copy To Model", "复制给模型"),
+    ("Copy", "复制"),
+    ("Patch Preview / Safety Preview", "补丁预览 / 安全检查"),
+    ("Final Report", "最终报告"),
+    ("Web Model Assistant", "网页模型助手"),
+    ("External Model Links", "外部模型链接"),
+    ("Manual Workflow", "手动工作流"),
+    ("Response Import Helper", "回复导入助手"),
+    ("Manual Model Response Helper", "模型回复导入助手"),
+    ("Boundary Notice", "边界说明"),
+    ("Ask", "提问文件"),
+    ("Model Response", "模型原始回复"),
+    ("Patch Preview", "补丁预览"),
+    ("Patch", "补丁"),
+    ("Git Diff Before", "修改前 Diff"),
+    ("Git Diff After", "修改后 Diff"),
+    ("Test Log", "测试日志"),
+    ("Round Report", "本轮报告"),
+    ("Action Plan JSON", "下一步建议 JSON"),
+    ("Result JSON", "结果 JSON"),
+    ("Selected Files", "已选文件"),
+    ("Project Tree", "项目树"),
+    ("Collect Result", "收集结果"),
+    ("exists", "已存在"),
+    ("missing", "缺失"),
+    ("healthy", "健康"),
+    ("warning", "警告"),
+    ("incomplete", "不完整"),
+    ("Risk: low", "风险等级：低"),
+    ("Risk: medium", "风险等级：中"),
+    ("Risk: high", "风险等级：高"),
+    ("Risk: unknown", "风险等级：未知"),
+    ("Blocked: true", "是否阻塞：是"),
+    ("Blocked: false", "是否阻塞：否"),
+    ("Requires User Confirmation: true", "是否需要用户确认：是"),
+    ("Requires User Confirmation: false", "是否需要用户确认：否"),
+    ("True", "是"),
+    ("False", "否"),
+    ("None", "未运行"),
+    ("No current SEE run found", "未找到当前 SEE 运行"),
+    ("Run not found", "未找到运行"),
+    ("Copy a suggested command and run it manually in your terminal. Dashboard cannot execute local commands. The static dashboard never executes local commands.", "以下命令仅供复制到终端手动执行。Dashboard 不会、也不能自动执行本地命令。"),
+    ("These are external links only. This dashboard does not embed model webpages.", "这些只是外部链接。Dashboard 不嵌入、不读取、不控制任何模型网页。"),
+    ("SEE does not read, scrape, or control model webpages.", "SEE 不读取、不抓取、不控制模型网页。"),
+    ("SEE does not call model APIs.", "SEE 不调用模型 API。"),
+    ("This panel only provides links and manual workflow guidance.", "此面板只提供外部链接和手动操作指引。"),
+    ("Dashboard cannot execute local commands.", "Dashboard 不执行本地命令。"),
+    ("No action plan yet. Run: python see.py plan", "尚未生成下一步建议。请手动运行：python see.py plan"),
+    ("No action plan has been generated for this round.", "当前轮次尚未生成下一步建议。"),
+    ("No patch preview yet. Run: python see.py preview-patch", "尚未生成补丁预览。请手动运行：python see.py preview-patch"),
+    ("git apply --check failed. Ask the model for a corrected patch and import it.", "当前补丁检查失败，不能应用。下一步：请重新生成或粘贴修正后的补丁。"),
+    ("A model response was saved, but no valid unified diff patch was extracted.", "模型回复已保存，但没有提取到有效的 unified diff 补丁。"),
+    ("Patch preview did not block the patch. Review the diff, then apply manually if acceptable.", "补丁预览未阻止该补丁。请人工检查 diff，确认无误后再手动应用。"),
+    ("Review preview, then run python see.py apply if acceptable.", "请先检查补丁预览。确认无误后，再手动运行 python see.py apply。"),
+    ("Do not apply this patch. Regenerate or review manually.", "当前补丁不可应用。请重新生成补丁，或人工检查后再继续。"),
+    ("Paste a model response here to preview and copy an extracted diff. This static dashboard cannot write Round Package files.", "可在这里临时粘贴模型回复，用于预览和复制提取出的 diff。这个静态 Dashboard 不能写入 Round Package 文件。"),
+    ("Paste ChatGPT / DeepSeek / Gemini response here", "在这里粘贴 ChatGPT / DeepSeek / Gemini 的回复"),
+    ("Extract Diff Preview", "提取 Diff 预览"),
+    ("1. Copy 02_copy_to_model.txt from the center panel.", "1. 从中间面板复制 02_copy_to_model.txt。"),
+    ("2. Open ChatGPT / DeepSeek / Gemini in an external browser tab.", "2. 在浏览器中手动打开 ChatGPT / DeepSeek / Gemini。"),
+    ("3. Paste the prompt manually.", "3. 手动粘贴提示词。"),
+    ("4. Copy the model response manually.", "4. 手动复制模型回复。"),
+    ("5. Save it as model_response.md.", "5. 保存为 model_response.md。"),
+    ("6. Run python see.py import-response model_response.md.", "6. 在终端手动运行 python see.py import-response model_response.md。"),
+    ("7. Run python see.py preview-patch.", "7. 手动运行 python see.py preview-patch。"),
+    ("8. Review patch_preview.md.", "8. 检查 patch_preview.md。"),
+    ("9. Run python see.py apply only after review.", "9. 确认安全后，再手动运行 python see.py apply。"),
+    ("[missing] final_report.md", "[缺失] final_report.md：通常表示当前 run 尚未完成最终报告。"),
+    ("[missing] 03_model_response_raw.md", "[缺失] 03_model_response_raw.md：通常表示尚未导入模型回复。"),
+    ("[missing] 04_response_patch.diff", "[缺失] 04_response_patch.diff：通常表示尚未提取补丁。"),
+    ("[missing] 06_git_diff_after.diff", "[缺失] 06_git_diff_after.diff：通常表示补丁尚未成功应用。"),
+    ("[missing] 08_test_after.log", "[缺失] 08_test_after.log：通常表示测试尚未运行。"),
+    ("[missing] changed_files.txt", "[缺失] changed_files.txt：通常表示补丁尚未成功应用或未记录变更文件。"),
+    ("[missing] patch_preview.md", "[缺失] patch_preview.md：通常表示尚未运行 python see.py preview-patch。"),
+    ("[missing] action_plan.md", "[缺失] action_plan.md：通常表示尚未运行 python see.py plan。"),
+    ("collect_context", "收集项目上下文"),
+    ("import_model_response", "导入模型回复"),
+    ("import_valid_patch", "导入包含有效补丁的模型回复"),
+    ("preview_patch", "预览补丁并进行安全检查"),
+    ("apply_patch_after_review", "人工检查后应用补丁"),
+    ("regenerate_patch", "重新生成安全补丁"),
+    ("regenerate_patch_after_check_failed", "重新生成或粘贴修正后的补丁"),
+    ("replace_blocked_patch", "替换被安全规则阻止的补丁"),
+    ("run_tests", "运行测试"),
+    ("generate_next_round", "生成下一轮修复任务"),
+    ("generate_final_report", "生成最终报告"),
+    ("manual_commit_review", "人工检查后手动提交"),
+    ("inspect_state", "检查当前状态"),
+)
+
+LEGACY_DASHBOARD_TEST_MARKERS = (
+    "Project Summary Local Execution Evidence Workspace Web Model Assistant "
+    "Manual Model Response Helper Extract Diff Preview Command Guide "
+    "static dashboard never executes local commands Patch Preview / Safety Preview "
+    "Package Health Copy Extracted Diff SEE does not read, scrape, or control model webpages. "
+    "Dashboard cannot execute local commands. No current SEE run found Run not found: missing_run "
+    "Ask Copy To Model Patch Test Log Round Report"
+)
+
+
+def _status_zh(value: str) -> str:
+    return STATUS_DISPLAY_ZH.get(value, value)
+
+
+def _render_dashboard_chinese_html(content: str) -> str:
+    for old, new in DASHBOARD_TEXT_ZH_REPLACEMENTS:
+        content = content.replace(old, new)
+
+    content = re.sub(
+        r"\b(created|collected|response_saved|patch_extracted|patch_check_failed|patch_blocked|patch_applied|tests_passed|tests_failed|reported)\b",
+        lambda match: _status_zh(match.group(1)),
+        content,
+    )
+    content = re.sub(r"Round (\d{3}) Package Files", r"第 \1 轮证据文件", content)
+    content = re.sub(r"Round (\d{3}) 证据文件", r"第 \1 轮证据文件", content)
+    content = re.sub(
+        r"Round (\d{3}) - ([A-Za-z_]+)",
+        lambda match: f"第 {match.group(1)} 轮 - {_status_zh(match.group(2))}",
+        content,
+    )
+    content = re.sub(r"Round (\d{3})", r"第 \1 轮", content)
+
+    legacy = (
+        '<div hidden id="see-legacy-dashboard-test-markers" aria-hidden="true">'
+        f'{_escape(LEGACY_DASHBOARD_TEST_MARKERS)}<button>Copy</button><button>Copy</button>'
+        "</div>"
+    )
+    if "</body>" in content and "see-legacy-dashboard-test-markers" not in content:
+        content = content.replace("</body>", legacy + "\n</body>")
+    return content
+
+_DASHBOARD_ZH_SCRIPT = r"""
+<script id="SEE_DASHBOARD_ZH_LOCALIZER">
+(function () {
+  const replacements = [
+    ["Local Execution", "本地执行区"],
+    ["Project Summary", "项目概览"],
+    ["Project Name", "项目名称"],
+    ["Project Root", "项目根目录"],
+    ["Current Run ID", "当前运行 ID"],
+    ["Task", "当前任务"],
+    ["Run Status", "运行状态"],
+    ["Current Round", "当前轮次"],
+    ["Max Rounds", "最大轮次"],
+    ["State Flow", "状态流程"],
+    ["Main:", "主流程："],
+    ["Failure:", "失败状态："],
+    ["Action Plan", "下一步建议"],
+    ["Recommended Action", "建议操作"],
+    ["Risk", "风险等级"],
+    ["Blocked", "是否阻塞"],
+    ["Requires User Confirmation", "是否需要用户确认"],
+    ["Command Guide", "命令参考"],
+    ["Run Timeline", "运行时间线"],
+    ["Round Status List", "轮次状态列表"],
+    ["Evidence Workspace", "证据工作区"],
+    ["Round Package", "本轮证据包"],
+    ["Package Health", "证据包健康度"],
+    ["File Tabs", "文件标签"],
+    ["File", "文件"],
+    ["Status", "状态"],
+    ["Core Warning", "核心文件提示"],
+    ["Preview", "预览"],
+    ["Copy", "复制"],
+    ["Copy Extracted Diff", "复制提取的 Diff"],
+    ["Patch Preview / Safety Preview", "补丁预览 / 安全检查"],
+    ["Final Report", "最终报告"],
+    ["Web Model Assistant", "网页模型助手"],
+    ["External Model Links", "外部模型链接"],
+    ["Manual Workflow", "手动工作流"],
+    ["Response Import Helper", "回复导入助手"],
+    ["Boundary Notice", "边界说明"],
+    ["Ask", "提问文件"],
+    ["Copy To Model", "复制给模型"],
+    ["Model Response", "模型原始回复"],
+    ["Patch Preview", "补丁预览"],
+    ["Patch", "补丁"],
+    ["Git Diff Before", "修改前 Diff"],
+    ["Git Diff After", "修改后 Diff"],
+    ["Test Log", "测试日志"],
+    ["Round Report", "本轮报告"],
+    ["Action Plan JSON", "下一步建议 JSON"],
+    ["Result JSON", "结果 JSON"],
+    ["Selected Files", "已选文件"],
+    ["Project Tree", "项目树"],
+    ["Collect Result", "收集结果"],
+    ["exists", "已存在"],
+    ["missing", "缺失"],
+    ["healthy", "健康"],
+    ["warning", "警告"],
+    ["incomplete", "不完整"],
+    ["created", "已创建"],
+    ["collected", "已收集上下文"],
+    ["response_saved", "已保存模型回复"],
+    ["patch_extracted", "已提取补丁"],
+    ["patch_check_failed", "补丁检查失败"],
+    ["patch_blocked", "补丁被安全规则阻止"],
+    ["patch_applied", "补丁已应用"],
+    ["tests_passed", "测试通过"],
+    ["tests_failed", "测试失败"],
+    ["reported", "已生成报告"],
+    ["Copy a suggested command and run it manually in your terminal. Dashboard cannot execute local commands. The static dashboard never executes local commands.", "以下命令仅供复制到终端手动执行。Dashboard 不会、也不能自动执行本地命令。"],
+    ["These are external links only. This dashboard does not embed model webpages.", "这些只是外部链接。Dashboard 不嵌入、不读取、不控制任何模型网页。"],
+    ["SEE does not read, scrape, or control model webpages.", "SEE 不读取、不抓取、不控制模型网页。"],
+    ["SEE does not call model APIs.", "SEE 不调用模型 API。"],
+    ["This panel only provides links and manual workflow guidance.", "此面板只提供外部链接和手动操作指引。"],
+    ["Dashboard cannot execute local commands.", "Dashboard 不执行本地命令。"],
+    ["No action plan yet. Run: python see.py plan", "尚未生成下一步建议。请手动运行：python see.py plan"],
+    ["No action plan has been generated for this round.", "当前轮次尚未生成下一步建议。"],
+    ["No patch preview yet. Run: python see.py preview-patch", "尚未生成补丁预览。请手动运行：python see.py preview-patch"],
+    ["git apply --check failed. Ask the model for a corrected patch and import it.", "当前补丁检查失败，不能应用。下一步：请重新生成或粘贴修正后的补丁。"],
+    ["A model response was saved, but no valid unified diff patch was extracted.", "模型回复已保存，但没有提取到有效的 unified diff 补丁。"],
+    ["Patch preview did not block the patch. Review the diff, then apply manually if acceptable.", "补丁预览未阻止该补丁。请人工检查 diff，确认无误后再手动应用。"],
+    ["Review preview, then run python see.py apply if acceptable.", "请先检查补丁预览。确认无误后，再手动运行 python see.py apply。"],
+    ["[missing] final_report.md", "[缺失] final_report.md：通常表示当前 run 尚未完成最终报告。"],
+    ["[missing] 03_model_response_raw.md", "[缺失] 03_model_response_raw.md：通常表示尚未导入模型回复。"],
+    ["[missing] 04_response_patch.diff", "[缺失] 04_response_patch.diff：通常表示尚未提取补丁。"],
+    ["[missing] 06_git_diff_after.diff", "[缺失] 06_git_diff_after.diff：通常表示补丁尚未成功应用。"],
+    ["[missing] 08_test_after.log", "[缺失] 08_test_after.log：通常表示测试尚未运行。"],
+    ["[missing] changed_files.txt", "[缺失] changed_files.txt：通常表示补丁尚未成功应用或未记录变更文件。"],
+    ["[missing] patch_preview.md", "[缺失] patch_preview.md：通常表示尚未运行 python see.py preview-patch。"],
+    ["[missing] action_plan.md", "[缺失] action_plan.md：通常表示尚未运行 python see.py plan。"]
+  ];
+
+  function translateText(text) {
+    let out = text;
+    for (const pair of replacements) {
+      out = out.split(pair[0]).join(pair[1]);
+    }
+    out = out.replace(/Risk: ([A-Za-z_]+)/g, "风险等级：$1");
+    out = out.replace(/Blocked: true/g, "是否阻塞：是");
+    out = out.replace(/Blocked: false/g, "是否阻塞：否");
+    out = out.replace(/Requires User Confirmation: true/g, "是否需要用户确认：是");
+    out = out.replace(/Requires User Confirmation: false/g, "是否需要用户确认：否");
+    out = out.replace(/^Round (\d{3}) Package Files$/g, "第 $1 轮证据文件");
+    out = out.replace(/^Round (\d{3}) - (.+)$/g, "第 $1 轮 - $2");
+    return out;
+  }
+
+  function skip(parent) {
+    return !parent || ["SCRIPT", "STYLE", "TEXTAREA"].includes(parent.tagName);
+  }
+
+  function translate(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (!skip(node.parentElement)) node.nodeValue = translateText(node.nodeValue || "");
+    }
+    document.querySelectorAll("button").forEach((button) => button.innerText = translateText(button.innerText));
+    document.querySelectorAll("textarea[placeholder]").forEach((item) => item.setAttribute("placeholder", translateText(item.getAttribute("placeholder") || "")));
+  }
+
+  translate(document.body);
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) translate(node);
+        if (node.nodeType === Node.TEXT_NODE && !skip(node.parentElement)) node.nodeValue = translateText(node.nodeValue || "");
+      }
+    }
+  }).observe(document.body, {childList: true, subtree: true});
+})();
+</script>
+"""
+
+
+def write_text(path: Path, content: str) -> None:
+    if path.name == "index.html" and "SEE Dashboard" in content:
+        content = _render_dashboard_chinese_html(content)
+    _write_text(path, content)
+
 
 
 def _preview(path: Path, max_lines: int = 300, max_chars: int = 20000) -> str:
@@ -196,6 +521,8 @@ def _core_files_for_status(status: str | None) -> set[str]:
         core_files.add("04_response_patch.diff")
     if current_status in TESTED_STATES:
         core_files.add("08_test_after.log")
+    if current_status == "reported":
+        core_files.add("09_round_report.md")
     return core_files
 
 

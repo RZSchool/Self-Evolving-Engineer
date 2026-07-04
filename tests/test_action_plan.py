@@ -112,3 +112,11 @@ def test_plan_for_reported_recommends_manual_commit_review(tmp_path: Path) -> No
     _round_path, plan = generate_action_plan(tmp_path)
     assert plan["recommended_action"] == "manual_commit_review"
     assert "commit manually" in plan["recommended_commands"][0]
+
+
+def test_plan_for_patch_check_failed_does_not_recommend_apply(tmp_path: Path) -> None:
+    run_path = init_and_start(tmp_path)
+    set_result(run_path, status="patch_check_failed", patch_extracted=True, patch_applied=False)
+    _round_path, plan = generate_action_plan(tmp_path)
+    assert plan["recommended_action"] == "regenerate_patch_after_check_failed"
+    assert "python see.py apply" not in plan["recommended_commands"]

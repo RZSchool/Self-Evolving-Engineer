@@ -400,3 +400,31 @@ The dashboard can display the action plan and copy commands, but it cannot execu
 ```bash
 python -m pytest -q
 ```
+
+
+### Dashboard 中文优先可读性
+
+Dashboard 是中文优先的静态本地工作台。
+
+- Dashboard 只展示本地 `.see/runs` 证据文件，不执行命令。
+- Dashboard 不读取、不抓取、不控制 ChatGPT、DeepSeek、Gemini 或其他网页模型。
+- 用户仍需手动复制提示词、手动粘贴模型回复。
+- Dashboard 会显示当前状态、证据包、补丁、安全预览、测试日志、报告和下一步建议。
+- 内部状态值仍保留英文，例如 `patch_extracted`、`tests_passed`。
+- 界面展示会把内部状态映射成中文，例如“已提取补丁”“测试通过”。
+- 如果补丁检查失败，Dashboard 会提示“不能应用”，并建议重新导入修正后的模型回复。
+- 缺失文件会显示中文说明，例如“尚未导入模型回复”“测试尚未运行”。
+
+Dashboard 仍然不会自动应用补丁、不会自动运行测试、不会自动 git commit。
+
+### Dashboard 真中文渲染
+
+Dashboard 的中文界面由 `see/dashboard_builder.py` 在生成 HTML 时直接写出。
+
+- 不依赖浏览器端 JavaScript 翻译。
+- 不在 script 或 comment 中塞中文字符串来通过测试。
+- Dashboard 仍然只展示本地证据文件，不执行本地命令。
+- Dashboard 仍然不读取、不抓取、不控制任何网页模型。
+- 用户仍需手动复制提示词、手动保存模型回复并运行 import-response。
+- 内部状态值可以保留英文，用户可见界面展示为中文。
+- import-response 支持包含 Markdown 代码围栏的文档 diff，不应截断 patch。

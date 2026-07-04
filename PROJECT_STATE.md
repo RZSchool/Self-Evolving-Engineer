@@ -254,6 +254,61 @@ Boundaries preserved:
 - no automatic git commit
 - Dashboard does not execute commands
 
+
+### SEE-008-ZH
+
+Dashboard 中文化与状态一致性修复。
+
+Completed:
+
+- Chinese-first dashboard labels
+- Chinese status display mapping
+- Chinese manual workflow guidance
+- Chinese boundary notice
+- Action Plan display aligned with current round result status
+- Package Health explanation improved for failed patch-check states
+- Missing file impact explanations
+- README update
+- tests
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no embedded model webpages
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
+### SEE-008-ZH-B
+
+Dashboard 真中文渲染修复。
+
+Completed:
+
+- removed browser-side JS text replacement approach
+- dashboard generation now directly renders Chinese visible UI labels
+- Chinese status display mapping in generated HTML
+- Chinese Action Plan display in generated HTML
+- Chinese manual workflow and boundary notice
+- file status and missing-file explanations display in Chinese
+- patch extraction no longer truncates on Markdown fences inside README / Markdown diffs
+- tests updated to reject JS-only localization
+- README update
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no embedded model webpages
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:

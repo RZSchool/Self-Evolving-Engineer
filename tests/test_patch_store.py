@@ -51,3 +51,45 @@ def test_extract_patch_keeps_multiple_files() -> None:
     raw = PATCH + "\ndiff --git a/bar.py b/bar.py\n--- a/bar.py\n+++ b/bar.py\n@@ -1 +1 @@\n-a\n+b\n"
     extracted = extract_patch(raw)
     assert extracted.count("diff --git") == 2
+
+
+
+def test_extract_patch_keeps_markdown_fences_inside_readme_diff() -> None:
+    raw = (
+        "Intro\n"
+        "```diff\n"
+        "diff --git a/README.md b/README.md\n"
+        "--- a/README.md\n"
+        "+++ b/README.md\n"
+        "@@ -1,3 +1,7 @@\n"
+        " # Title\n"
+        " ```\n"
+        "+```bash\n"
+        "+python see.py dashboard\n"
+        "+```\n"
+        "diff --git a/see/dashboard_builder.py b/see/dashboard_builder.py\n"
+        "--- a/see/dashboard_builder.py\n"
+        "+++ b/see/dashboard_builder.py\n"
+        "@@ -1 +1 @@\n"
+        "-old\n"
+        "+new\n"
+        "```\n"
+        "tail\n"
+    )
+    extracted = extract_patch(raw)
+    assert extracted.count("diff --git") == 2
+    assert "diff --git a/README.md b/README.md" in extracted
+    assert "diff --git a/see/dashboard_builder.py b/see/dashboard_builder.py" in extracted
+    assert "+```bash" in extracted
+    assert "tail" not in extracted
+
+
+def test_extract_patch_plain_diff_keeps_text_to_end() -> None:
+    raw = PATCH + "\ndiff --git a/bar.py b/bar.py\n--- a/bar.py\n+++ b/bar.py\n@@ -1 +1 @@\n-a\n+b\n"
+    extracted = extract_patch(raw)
+    assert extracted.endswith("+b\n")
+    assert extracted.count("diff --git") == 2
+
+
+def test_extract_patch_without_diff_returns_empty() -> None:
+    assert extract_patch("No patch in this response") == ""

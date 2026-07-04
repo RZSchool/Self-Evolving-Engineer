@@ -17,7 +17,7 @@ def extract_patch(raw_response: str) -> str:
         return ""
     patch_lines: list[str] = []
     for line in lines[start:]:
-        if line.strip() == "```":
+        if line == "```":
             break
         patch_lines.append(line)
     while patch_lines and patch_lines[-1] == "":

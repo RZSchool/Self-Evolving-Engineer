@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from conftest import init_and_start, run_cli
-from see.dashboard_builder import build_dashboard
+from see.dashboard_builder import _commands_for_status, build_dashboard
 
 
 def make_dashboard_run(tmp_path: Path) -> Path:
@@ -353,3 +353,34 @@ def test_dashboard_still_has_no_iframe(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
     assert "<iframe" not in html.lower()
+
+
+def test_dashboard_contains_chinese_localizer_labels(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "本地执行区" in html
+    assert "证据工作区" in html
+    assert "网页模型助手" in html
+    assert "不读取" in html
+    assert "不控制" in html
+    assert "不调用模型 API" in html
+    assert "不执行本地命令" in html
+
+
+def test_dashboard_patch_check_failed_commands_do_not_apply() -> None:
+    commands = _commands_for_status("patch_check_failed")
+    assert "python see.py import-response model_response.md" in commands
+    assert "python see.py preview-patch" in commands
+    assert "python see.py apply" not in commands
+
+
+def test_dashboard_patch_extracted_requires_preview_before_apply() -> None:
+    commands = _commands_for_status("patch_extracted")
+    assert commands == ["python see.py preview-patch"]
+
+
+def test_dashboard_chinese_missing_file_explanations(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "尚未导入模型回复" in html
+    assert "测试尚未运行" in html or "尚未运行" in html
