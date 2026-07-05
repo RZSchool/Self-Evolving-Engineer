@@ -5,6 +5,7 @@ from pathlib import Path
 
 from conftest import init_and_start, run_cli
 from see.action_plan import generate_action_plan
+from see.command_runner import CommandResult
 from see.dashboard_builder import build_dashboard
 
 
@@ -92,15 +93,15 @@ def test_plan_generates_json_and_md(tmp_path: Path) -> None:
     data = json.loads((round_path / "action_plan.json").read_text(encoding="utf-8"))
     markdown = (round_path / "action_plan.md").read_text(encoding="utf-8")
     assert data["status"] == "generated"
-    assert "# Action Plan" in markdown
-    assert "## Recommended Commands" in markdown
+    assert "# 下一步建议" in markdown
+    assert "## 建议命令" in markdown
 
 
 def test_dashboard_includes_action_plan(tmp_path: Path) -> None:
     run_path = init_and_start(tmp_path)
     generate_action_plan(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
-    assert "Action Plan" in html
+    assert "下一步建议" in html
     assert "action_plan.md" in html
     assert "recommended_action" in html or "collect_context" in html
     assert "python see.py collect" in html
@@ -120,3 +121,39 @@ def test_plan_for_patch_check_failed_does_not_recommend_apply(tmp_path: Path) ->
     _round_path, plan = generate_action_plan(tmp_path)
     assert plan["recommended_action"] == "regenerate_patch_after_check_failed"
     assert "python see.py apply" not in plan["recommended_commands"]
+
+
+def test_action_plan_markdown_is_chinese_and_uses_empty_warning_label(tmp_path: Path) -> None:
+    run_path = init_and_start(tmp_path)
+    result = run_cli(tmp_path, "plan")
+    assert result.returncode == 0, result.stdout
+    markdown = (run_path / "round_001" / "action_plan.md").read_text(encoding="utf-8")
+    assert "# 下一步建议" in markdown
+    assert "## 当前状态" in markdown
+    assert "## 建议命令" in markdown
+    assert "## 原因" in markdown
+    assert "## 边界" in markdown
+    assert "低" in markdown
+    assert "- 无" in markdown
+    assert "## Current State" not in markdown
+    assert "## Recommended Commands" not in markdown
+    assert "## Reason" not in markdown
+    assert "Risk Level" not in markdown
+    assert "- None" not in markdown
+
+
+def test_reported_clean_git_worktree_marks_round_complete(tmp_path: Path, monkeypatch) -> None:
+    run_path = init_and_start(tmp_path)
+    set_result(run_path, status="reported")
+
+    def fake_git_status(_root: Path) -> CommandResult:
+        return CommandResult(command="git status --short", exit_code=0, output="")
+
+    monkeypatch.setattr("see.action_plan.git_status", fake_git_status)
+    _round_path, plan = generate_action_plan(tmp_path)
+    assert plan["recommended_action"] == "round_complete_clean_worktree"
+    assert 'python see.py start "your next task"' in plan["recommended_commands"]
+    markdown = (run_path / "round_001" / "action_plan.md").read_text(encoding="utf-8")
+    assert "本轮已完成，可以开始下一轮任务" in markdown
+    assert "git 工作区干净" in markdown
+    assert "人工检查后手动提交" not in markdown

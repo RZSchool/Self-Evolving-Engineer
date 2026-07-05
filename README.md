@@ -428,3 +428,12 @@ Dashboard 的中文界面由 `see/dashboard_builder.py` 在生成 HTML 时直接
 - 用户仍需手动复制提示词、手动保存模型回复并运行 import-response。
 - 内部状态值可以保留英文，用户可见界面展示为中文。
 - import-response 支持包含 Markdown 代码围栏的文档 diff，不应截断 patch。
+
+### Action Plan 中文完成态
+
+`python see.py plan` 会生成中文优先的 `action_plan.md` 和结构化的 `action_plan.json`。
+
+- `action_plan.md` 的用户可见标题、状态、建议操作、风险等级、原因、警告和边界说明均为中文。
+- 空警告显示为“无”，不会显示为 `None` 或“未运行”。
+- 当当前轮次状态为 `reported` 且 `git status --short` 为空时，Action Plan 会提示本轮已完成，可以开始下一轮任务。
+- 当当前轮次状态为 `reported` 但工作区仍有未提交修改时，Action Plan 仍会提示人工检查后手动提交。

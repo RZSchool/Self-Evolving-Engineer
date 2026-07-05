@@ -309,6 +309,31 @@ Boundaries preserved:
 - no automatic git commit
 - Dashboard does not execute commands
 
+### SEE-008-ZH-C
+
+Action Plan 中文化与提交后完成态修复。
+
+Completed:
+
+- action_plan.md now renders Chinese visible headings
+- status, recommended action, risk, boolean, reason, warning, and boundary text render in Chinese
+- empty warnings render as 无 instead of None or 未运行
+- reported rounds detect a clean git worktree before recommending next task start
+- reported rounds with dirty git worktree still recommend manual commit review
+- README update
+- tests
+
+Boundaries preserved:
+
+- no model API
+- no webpage reading
+- no webpage control
+- no embedded model webpages
+- no backend service
+- no database
+- no automatic git commit
+- Dashboard does not execute commands
+
 ## Required Context Recovery Files
 
 Before any future task, the agent must read:

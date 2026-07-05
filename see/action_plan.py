@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .git_manager import git_status
 from .paths import dashboard_dir, result_path, run_meta_path, runs_dir
 from .run_state import current_round_dir, current_run_dir, load_result
 from .text_utils import iso_now, read_json, read_text, round_name, write_json, write_text
@@ -36,6 +37,18 @@ def _base_plan(
         "warnings": warnings or [],
         "generated_at": iso_now(),
     }
+
+
+def _project_root_from_round_path(round_path: Path) -> Path:
+    try:
+        return round_path.parents[3]
+    except IndexError:
+        return Path.cwd()
+
+
+def _git_worktree_is_clean(round_path: Path) -> bool:
+    status = git_status(_project_root_from_round_path(round_path))
+    return status.exit_code == 0 and status.output.strip() == ""
 
 
 def build_action_plan_data(run_id: str, round_number: int, round_path: Path) -> dict[str, Any]:
@@ -171,6 +184,20 @@ def build_action_plan_data(run_id: str, round_number: int, round_path: Path) -> 
             evidence_files=["08_test_after.log", "09_round_report.md", "10_result.json"],
         )
     if status == "reported":
+        if _git_worktree_is_clean(round_path):
+            return _base_plan(
+                run_id=run_id,
+                round_number=round_number,
+                round_status=status,
+                recommended_action="round_complete_clean_worktree",
+                commands=['python see.py start "your next task"', "python see.py collect"],
+                risk_level="low",
+                reason=(
+                    "Final report exists and git working tree is clean. "
+                    "This round is complete; start the next task when ready."
+                ),
+                evidence_files=["final_report.md", "09_round_report.md", "10_result.json"],
+            )
         return _base_plan(
             run_id=run_id,
             round_number=round_number,
@@ -194,58 +221,194 @@ def build_action_plan_data(run_id: str, round_number: int, round_path: Path) -> 
     )
 
 
+STATUS_DISPLAY_ZH = {
+    "created": "已创建",
+    "collected": "已收集上下文",
+    "response_saved": "已保存模型回复",
+    "patch_extracted": "已提取补丁",
+    "patch_check_failed": "补丁检查失败",
+    "patch_blocked": "补丁被安全规则阻止",
+    "patch_applied": "补丁已应用",
+    "tests_passed": "测试通过",
+    "tests_failed": "测试失败",
+    "reported": "已生成报告",
+    "no_current_run": "无当前运行",
+}
+
+ACTION_DISPLAY_ZH = {
+    "collect_context": "收集项目上下文",
+    "import_model_response": "导入模型回复",
+    "import_valid_patch": "导入包含有效补丁的模型回复",
+    "preview_patch": "预览补丁并进行安全检查",
+    "apply_patch_after_review": "人工检查后应用补丁",
+    "regenerate_patch": "重新生成安全补丁",
+    "regenerate_patch_after_check_failed": "重新生成或粘贴修正后的补丁",
+    "replace_blocked_patch": "替换被安全规则阻止的补丁",
+    "run_tests": "运行测试",
+    "generate_next_round": "生成下一轮修复任务",
+    "generate_final_report": "生成最终报告",
+    "manual_commit_review": "人工检查后手动提交",
+    "round_complete_clean_worktree": "本轮已完成，可以开始下一轮任务",
+    "inspect_state": "检查当前状态",
+    "start_run": "开始新的 SEE 运行",
+}
+
+RISK_DISPLAY_ZH = {
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "unknown": "未知",
+}
+
+REASON_DISPLAY_ZH = {
+    "The round exists but context has not been collected yet.": "当前轮次已创建，但尚未收集上下文。",
+    "Ask files have been generated. Send 02_copy_to_model.txt to the web model, then import the response.": (
+        "提问文件已生成。请把 02_copy_to_model.txt 发送给网页模型，然后导入模型回复。"
+    ),
+    "A model response was saved, but no valid unified diff patch was extracted.": (
+        "模型回复已保存，但没有提取到有效的 unified diff 补丁。"
+    ),
+    "A patch has been extracted but should be previewed before applying.": (
+        "已提取补丁，但应用前必须先预览并检查安全结果。"
+    ),
+    "Patch preview indicates the patch is blocked by safety checks. Do not apply it.": (
+        "补丁预览显示该补丁被安全检查阻止。不要应用该补丁。"
+    ),
+    "git apply --check failed. Ask the model for a corrected patch and import it.": (
+        "git apply --check 失败。请让模型重新生成修正后的补丁并导入。"
+    ),
+    "The patch was blocked by safety scanning and must be replaced.": (
+        "补丁被安全扫描阻止，必须替换为新的安全补丁。"
+    ),
+    "The patch has been applied. Run configured tests before continuing.": (
+        "补丁已应用。继续之前请运行配置好的测试。"
+    ),
+    "Tests failed. Create a new round with failure evidence.": (
+        "测试失败。请携带失败证据创建下一轮修复任务。"
+    ),
+    "Tests passed. Generate the final report before manual review and commit.": (
+        "测试已通过。请先生成最终报告，再人工检查并提交。"
+    ),
+    "Final report exists. Review all evidence and commit manually if satisfied.": (
+        "最终报告已存在。请检查全部证据文件，确认无误后手动提交。"
+    ),
+    "Final report exists and git working tree is clean. This round is complete; start the next task when ready.": (
+        "最终报告已存在，且 git 工作区干净。本轮已完成，可以开始下一轮任务。"
+    ),
+}
+
+COMMAND_DISPLAY_ZH = {
+    "Review final_report.md and commit manually if satisfied.": "检查 final_report.md，确认无误后手动提交。",
+}
+
+BOUNDARY_ITEMS_ZH = [
+    "不调用模型 API。",
+    "不读取网页。",
+    "不控制网页。",
+    "不自动应用补丁。",
+    "不自动运行测试。",
+    "不自动 git commit。",
+    "Dashboard 不执行本地命令。",
+]
+
+
+def _display_status(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return STATUS_DISPLAY_ZH.get(text, text)
+
+
+def _display_action(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return ACTION_DISPLAY_ZH.get(text, text)
+
+
+def _display_risk(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return RISK_DISPLAY_ZH.get(text, text)
+
+
+def _display_bool(value: Any) -> str:
+    if value is True:
+        return "是"
+    if value is False:
+        return "否"
+    if value is None:
+        return "未运行"
+    return str(value)
+
+
+def _display_reason(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return REASON_DISPLAY_ZH.get(text, text)
+
+
+def _display_command(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return COMMAND_DISPLAY_ZH.get(text, text)
+
+
+def _display_warning(value: Any) -> str:
+    if value is None:
+        return "无"
+    text = str(value)
+    if text in {"None", "null", ""}:
+        return "无"
+    translations = {
+        "No valid patch has been extracted.": "尚未提取到有效补丁。",
+        "Patch check failed.": "补丁检查失败。",
+        "Tests failed.": "测试失败。",
+    }
+    return translations.get(text, text)
+
+
 def render_action_plan_markdown(plan: dict[str, Any]) -> str:
-    return f"""# Action Plan
+    warnings = [_display_warning(item) for item in plan.get("warnings", [])]
+    commands = [_display_command(item) for item in plan.get("recommended_commands", [])]
+    return f"""# 下一步建议
 
-## Current State
+## 当前状态
 
-- Run ID: {plan.get("run_id")}
-- Round: {plan.get("round")}
-- Round Status: {plan.get("round_status")}
+- 运行 ID: {plan.get("run_id")}
+- 轮次: {plan.get("round")}
+- 轮次状态: {_display_status(plan.get("round_status"))}
 
-## Recommended Action
+## 建议操作
 
-{plan.get("recommended_action")}
+{_display_action(plan.get("recommended_action"))}
 
-## Recommended Commands
+## 建议命令
 
-{_bullet_list(plan.get("recommended_commands", []))}
+{_bullet_list(commands)}
 
-## Requires User Confirmation
+## 是否需要用户确认
 
-{plan.get("requires_user_confirmation")}
+{_display_bool(plan.get("requires_user_confirmation"))}
 
-## Risk Level
+## 风险等级
 
-{plan.get("risk_level")}
+{_display_risk(plan.get("risk_level"))}
 
-## Reason
+## 原因
 
-{plan.get("reason")}
+{_display_reason(plan.get("reason"))}
 
-## Evidence Files
+## 证据文件
 
 {_bullet_list(plan.get("evidence_files", []))}
 
-## Warnings
+## 警告
 
-{_bullet_list(plan.get("warnings", []))}
+{_bullet_list(warnings)}
 
-## Boundaries
+## 边界
 
-- No model API calls.
-- No webpage reading.
-- No webpage control.
-- No automatic apply.
-- No automatic test.
-- No automatic git commit.
-- Dashboard does not execute commands.
+{_bullet_list(BOUNDARY_ITEMS_ZH)}
 """
 
 
 def _bullet_list(items: list[str]) -> str:
     if not items:
-        return "- None"
+        return "- 无"
     return "\n".join(f"- {item}" for item in items)
 
 
