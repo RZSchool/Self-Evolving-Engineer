@@ -16,11 +16,43 @@ Every agent run must complete and output the required context recovery summary b
 
 Python 3.10+ is required.
 
-```bash
-pip install -r requirements.txt
+On Windows, run the installer from this repository:
+
+```powershell
+.\install-see.cmd
 ```
 
-`typer`, `rich`, and `pyyaml` are supported, but the CLI also has a standard-library fallback so the core MVP can run in a minimal Python environment.
+The installer bootstraps the local environment automatically:
+
+- creates `.venv` when missing;
+- upgrades pip inside `.venv`;
+- installs `requirements.txt` inside `.venv`;
+- writes the project-local launcher to `bin\see.cmd`;
+- adds this repository `bin` directory to the user PATH.
+
+No administrator PowerShell is required. The installer does not install SEE into the system Python or the user `AppData` Python package directory.
+
+After installation, open a new PowerShell window. Then `see <command>` can be run from any target project directory. SEE still uses the current working directory as the project root.
+
+To reinstall the launcher without bootstrapping `.venv`, run:
+
+```powershell
+.\install-see.cmd --no-bootstrap
+```
+
+To uninstall the SEE command launcher:
+
+```powershell
+.\uninstall-see.cmd
+```
+
+To also remove the project virtual environment:
+
+```powershell
+.\uninstall-see.cmd --remove-venv
+```
+
+`typer`, `rich`, and `pyyaml` are installed into `.venv` by the installer. The CLI also has a standard-library fallback so the core MVP can run in a minimal Python environment.
 
 ## Commands
 
@@ -39,6 +71,23 @@ python see.py report
 python see.py status
 python see.py dashboard
 ```
+
+After running `install-see.cmd`, the same workflow can use the shorter command:
+
+```bash
+see init
+see start "fix a bug"
+see collect
+see import-response model_response.md
+see preview-patch
+see apply
+see test
+see report
+see status
+see dashboard
+```
+
+The installed `see` command is intentionally directory-based. For example, running `see init` inside another local project creates that project's own `.see/` directory.
 
 ## One Round Example
 

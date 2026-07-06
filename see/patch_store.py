@@ -4,6 +4,8 @@ from pathlib import Path
 
 from .text_utils import normalize_patch_newlines, write_text
 
+PATCH_FILE_NAME = "04_response_patch.diff"
+
 
 def extract_patch(raw_response: str) -> str:
     text = normalize_patch_newlines(raw_response)
@@ -29,9 +31,9 @@ def save_model_response(round_path: Path, raw_response: str) -> tuple[bool, str]
     patch = extract_patch(raw_response)
     write_text(round_path / "03_model_response_raw.md", raw_response)
     if patch:
-        write_text(round_path / "04_response_patch.diff", patch)
+        write_text(round_path / PATCH_FILE_NAME, patch, newline="\n")
     else:
-        write_text(round_path / "04_response_patch.diff", "")
+        write_text(round_path / PATCH_FILE_NAME, "", newline="\n")
     return bool(patch), patch
 
 

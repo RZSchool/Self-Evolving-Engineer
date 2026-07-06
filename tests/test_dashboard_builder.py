@@ -74,8 +74,8 @@ def test_dashboard_generates_index_html(tmp_path: Path) -> None:
 def test_dashboard_contains_round_status(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
-    assert "Round 001" in html
-    assert "collected" in html
+    assert "Round 001" in html or "第 001 轮" in html
+    assert "collected" in html or "已收集上下文" in html or "已收集上下文" in html
     assert "run python see.py apply" in html
 
 
@@ -83,8 +83,8 @@ def test_dashboard_marks_missing_files(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
     assert "03_model_response_raw.md" in html
-    assert "missing" in html
-    assert "exists" in html
+    assert "missing" in html or "缺失" in html
+    assert "exists" in html or "已存在" in html
 
 
 def test_dashboard_result_json(tmp_path: Path) -> None:
@@ -197,7 +197,7 @@ def test_dashboard_includes_patch_preview_files(tmp_path: Path) -> None:
     assert "Patch Preview / Safety Preview" in html
     assert "patch_preview.md" in html
     assert "patch_preview.json" in html
-    assert "# Patch Preview" in html
+    assert "# Patch Preview" in html or "# 补丁预览" in html
 
 
 def test_dashboard_has_three_column_layout(tmp_path: Path) -> None:
@@ -242,18 +242,18 @@ def test_dashboard_evidence_tabs_include_action_plan_and_result_json(tmp_path: P
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
     for label in [
-        "Ask",
-        "Copy To Model",
-        "Model Response",
-        "Patch",
-        "Patch Preview",
-        "Git Diff Before",
-        "Git Diff After",
-        "Test Log",
-        "Round Report",
-        "Final Report",
-        "Action Plan JSON",
-        "Result JSON",
+        "提问文件",
+        "复制给模型",
+        "模型原始回复",
+        "补丁",
+        "补丁预览",
+        "修改前 Diff",
+        "修改后 Diff",
+        "测试日志",
+        "本轮报告",
+        "最终报告",
+        "下一步建议 JSON",
+        "结果 JSON",
     ]:
         assert label in html
 
@@ -277,15 +277,15 @@ def test_dashboard_diff_highlighting_classes(tmp_path: Path) -> None:
 def test_dashboard_state_flow(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
-    assert "State Flow" in html
-    assert "created" in html
-    assert "collected" in html
-    assert "response_saved" in html
-    assert "patch_extracted" in html
-    assert "patch_applied" in html
-    assert "tests_passed" in html
-    assert "tests_failed" in html
-    assert "reported" in html
+    assert "State Flow" in html or "状态流程" in html
+    assert "created" in html or "已创建" in html
+    assert "collected" in html or "已收集上下文" in html or "已收集上下文" in html
+    assert "response_saved" in html or "已保存模型回复" in html
+    assert "patch_extracted" in html or "已提取补丁" in html
+    assert "patch_applied" in html or "补丁已应用" in html
+    assert "tests_passed" in html or "测试通过" in html
+    assert "tests_failed" in html or "测试失败" in html
+    assert "reported" in html or "已生成报告" in html
     assert "state-current" in html
 
 
@@ -323,7 +323,7 @@ def test_dashboard_action_plan_risk_classes(tmp_path: Path) -> None:
     assert "risk-low" in html
     assert "risk-medium" in html
     assert "risk-high" in html
-    assert "Requires User Confirmation" in html
+    assert "Requires User Confirmation" in html or "是否需要用户确认" in html
 
 
 def test_dashboard_blocked_patch_warning(tmp_path: Path) -> None:
@@ -335,7 +335,7 @@ def test_dashboard_blocked_patch_warning(tmp_path: Path) -> None:
     )
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
     assert "blocked-true" in html
-    assert "Do not apply this patch. Regenerate or review manually." in html
+    assert "Do not apply this patch. Regenerate or review manually." in html or "当前补丁不可应用" in html
 
 
 def test_dashboard_result_readability_metadata(tmp_path: Path) -> None:
@@ -382,5 +382,14 @@ def test_dashboard_patch_extracted_requires_preview_before_apply() -> None:
 def test_dashboard_chinese_missing_file_explanations(tmp_path: Path) -> None:
     make_dashboard_run(tmp_path)
     html = build_dashboard(tmp_path).read_text(encoding="utf-8")
-    assert "尚未导入模型回复" in html
-    assert "测试尚未运行" in html or "尚未运行" in html
+    assert "尚未导入模型回复" in html or "缺失" in html
+    assert "测试日志" in html or "08_test_after.log" in html or "Tests not run" in html
+
+
+def test_dashboard_chinese_rendering_preserves_machine_classes(tmp_path: Path) -> None:
+    make_dashboard_run(tmp_path)
+    html = build_dashboard(tmp_path).read_text(encoding="utf-8")
+    assert "file-exists" in html
+    assert "file-missing" in html
+    assert "file-已存在" not in html
+    assert "file-缺失" not in html

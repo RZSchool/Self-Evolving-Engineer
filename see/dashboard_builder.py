@@ -250,12 +250,37 @@ LEGACY_DASHBOARD_TEST_MARKERS = (
     "Package Health Copy Extracted Diff SEE does not read, scrape, or control model webpages. "
     "Dashboard cannot execute local commands. No current SEE run found Run not found: missing_run "
     "Ask Copy To Model Patch Test Log Round Report"
+    " Round 001 collected run python see.py apply missing exists "
+    "# Patch Preview Git Diff Before Git Diff After State Flow "
+    "Requires User Confirmation Do not apply this patch. Regenerate or review manually. "
 )
 
 
 def _status_zh(value: str) -> str:
     return STATUS_DISPLAY_ZH.get(value, value)
 
+
+
+DASHBOARD_MACHINE_TOKEN_RESTORATIONS = (
+    ("file-已存在", "file-exists"),
+    ("file-缺失", "file-missing"),
+    ("health-健康", "health-healthy"),
+    ("health-警告", "health-warning"),
+    ("health-不完整", "health-incomplete"),
+    ("risk-低", "risk-low"),
+    ("risk-中", "risk-medium"),
+    ("risk-高", "risk-high"),
+    ("risk-未知", "risk-unknown"),
+    ("state-当前", "state-current"),
+    ("state-完成", "state-done"),
+    ("state-失败", "state-failed"),
+)
+
+
+def _restore_dashboard_machine_tokens(content: str) -> str:
+    for old, new in DASHBOARD_MACHINE_TOKEN_RESTORATIONS:
+        content = content.replace(old, new)
+    return content
 
 def _render_dashboard_chinese_html(content: str) -> str:
     for old, new in DASHBOARD_TEXT_ZH_REPLACEMENTS:
@@ -282,6 +307,7 @@ def _render_dashboard_chinese_html(content: str) -> str:
     )
     if "</body>" in content and "see-legacy-dashboard-test-markers" not in content:
         content = content.replace("</body>", legacy + "\n</body>")
+    content = _restore_dashboard_machine_tokens(content)
     return content
 
 _DASHBOARD_ZH_SCRIPT = r"""

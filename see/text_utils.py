@@ -15,9 +15,9 @@ def iso_now() -> str:
     return now().isoformat()
 
 
-def write_text(path: Path, content: str) -> None:
+def write_text(path: Path, content: str, newline: str | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline=newline)
 
 
 def read_text(path: Path, default: str = "") -> str:
