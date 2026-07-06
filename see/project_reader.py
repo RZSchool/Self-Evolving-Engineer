@@ -15,8 +15,25 @@ def matches_any(value: str, patterns: list[str]) -> bool:
 
 
 def is_excluded(path: Path, root: Path, exclude_dirs: list[str]) -> bool:
-    parts = path.relative_to(root).parts
-    return any(part in exclude_dirs for part in parts)
+    rel_path = path.relative_to(root)
+    rel = rel_path.as_posix().lower()
+    parts = [part.lower() for part in rel_path.parts]
+    normalized_patterns = [item.replace("\\", "/").strip("/").lower() for item in exclude_dirs]
+    for pattern in normalized_patterns:
+        if not pattern:
+            continue
+        if "/" in pattern:
+            if rel == pattern or rel.startswith(pattern + "/"):
+                return True
+            continue
+        if pattern in parts:
+            return True
+    return False
+
+
+def is_excluded_file(path: Path, root: Path, patterns: list[str]) -> bool:
+    rel = path.relative_to(root).as_posix()
+    return matches_any(path.name, patterns) or matches_any(rel, patterns)
 
 
 def is_sensitive(path: Path, root: Path, patterns: list[str]) -> bool:
@@ -44,6 +61,7 @@ def _priority(path: Path, root: Path) -> tuple[int, str]:
 def iter_project_files(root: Path, config: dict[str, Any]) -> tuple[list[Path], int]:
     include_patterns = list(config.get("include_patterns", []))
     exclude_dirs = list(config.get("exclude_dirs", []))
+    exclude_files = list(config.get("exclude_files", []))
     sensitive_patterns = list(config.get("sensitive_patterns", []))
     skipped = 0
     files: list[Path] = []
@@ -51,6 +69,9 @@ def iter_project_files(root: Path, config: dict[str, Any]) -> tuple[list[Path], 
         if not path.is_file():
             continue
         if is_excluded(path, root, exclude_dirs):
+            skipped += 1
+            continue
+        if is_excluded_file(path, root, exclude_files):
             skipped += 1
             continue
         rel = path.relative_to(root).as_posix()
@@ -66,6 +87,7 @@ def iter_project_files(root: Path, config: dict[str, Any]) -> tuple[list[Path], 
 
 def build_project_tree(root: Path, config: dict[str, Any], max_entries: int = 500) -> tuple[str, bool]:
     exclude_dirs = list(config.get("exclude_dirs", []))
+    exclude_files = list(config.get("exclude_files", []))
     sensitive_patterns = list(config.get("sensitive_patterns", []))
     lines = [root.name or str(root)]
     truncated = False
@@ -75,6 +97,8 @@ def build_project_tree(root: Path, config: dict[str, Any], max_entries: int = 50
             truncated = True
             break
         if is_excluded(path, root, exclude_dirs):
+            continue
+        if path.is_file() and is_excluded_file(path, root, exclude_files):
             continue
         if path.is_file() and is_sensitive(path, root, sensitive_patterns):
             continue

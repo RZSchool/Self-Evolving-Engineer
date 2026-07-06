@@ -11,4 +11,5 @@ build/
 .coverage
 htmlcov/
 .see/
-tmp/
+/tmp/
+/bin/

@@ -55,6 +55,15 @@ def _print(message: str) -> None:
         print(message)
 
 
+def snapshot_command() -> None:
+    from .snapshot import write_snapshot
+
+    root = _project_root()
+    snapshot_json, snapshot_md = write_snapshot(root)
+    _print(f"Snapshot generated: {snapshot_md}")
+    _print(f"Snapshot JSON: {snapshot_json}")
+
+
 def _configured_test_log(root: Path, config: dict) -> tuple[int, str]:
     passed, results = run_configured_tests(root, list(config.get("test_commands", [])))
     if not results:
@@ -113,6 +122,10 @@ def collect_context() -> None:
     )
     write_text(round_path / "01_ask_chatgpt.md", ask)
     write_text(round_path / "02_copy_to_model.txt", ask)
+    copy_to_model_bytes = len(ask.encode("utf-8"))
+    copy_to_model_lines = len(ask.splitlines())
+    warning_threshold = int(config.get("copy_to_model_warning_bytes", 300 * 1024))
+    copy_to_model_warning = copy_to_model_bytes > warning_threshold
     generated_files = [
         "01_ask_chatgpt.md",
         "02_copy_to_model.txt",
@@ -133,10 +146,16 @@ def collect_context() -> None:
             "generated_files": generated_files,
             "project_tree_truncated": tree_truncated,
             "test_before_exit_code": test_exit,
+            "copy_to_model_bytes": copy_to_model_bytes,
+            "copy_to_model_lines": copy_to_model_lines,
+            "copy_to_model_warning_bytes": warning_threshold,
+            "copy_to_model_size_warning": copy_to_model_warning,
         },
     )
     update_result(round_path, status="collected", next_action="paste model response")
     write_round_report(run_path, round_path)
+    if copy_to_model_warning:
+        _print(f"Warning: 02_copy_to_model.txt is {copy_to_model_bytes} bytes; threshold is {warning_threshold} bytes.")
     _print(f"Collected round package: {round_path}")
 
 
@@ -260,6 +279,10 @@ def next_round() -> None:
     )
     write_text(new_round / "01_ask_chatgpt.md", ask)
     write_text(new_round / "02_copy_to_model.txt", ask)
+    copy_to_model_bytes = len(ask.encode("utf-8"))
+    copy_to_model_lines = len(ask.splitlines())
+    warning_threshold = int(config.get("copy_to_model_warning_bytes", 300 * 1024))
+    copy_to_model_warning = copy_to_model_bytes > warning_threshold
     write_json(
         new_round / "collect_result.json",
         {
@@ -277,10 +300,16 @@ def next_round() -> None:
                 "collect_result.json",
             ],
             "project_tree_truncated": tree_truncated,
+            "copy_to_model_bytes": copy_to_model_bytes,
+            "copy_to_model_lines": copy_to_model_lines,
+            "copy_to_model_warning_bytes": warning_threshold,
+            "copy_to_model_size_warning": copy_to_model_warning,
         },
     )
     update_result(new_round, status="created", next_action="copy 02_copy_to_model.txt to model")
     write_round_report(run_path, new_round)
+    if copy_to_model_warning:
+        _print(f"Warning: 02_copy_to_model.txt is {copy_to_model_bytes} bytes; threshold is {warning_threshold} bytes.")
     _print(f"Created {new_round.name}.")
 
 
@@ -368,6 +397,10 @@ if app:
     def status_cmd() -> None:
         show_status()
 
+    @app.command("snapshot")
+    def snapshot_cmd() -> None:
+        snapshot_command()
+
     @app.command("dashboard")
     def dashboard_cmd(
         run_id: str | None = typer.Option(None, "--run-id", help="Render a specific run id"),
@@ -432,10 +465,11 @@ def fallback_main(argv: list[str]) -> int:
         "next": lambda args: next_round(),
         "report": lambda args: generate_report(),
         "status": lambda args: show_status(),
+        "snapshot": lambda args: snapshot_command(),
         "dashboard": lambda args: generate_dashboard(*_parse_dashboard_args(args)),
     }
     if len(argv) < 2 or argv[1] not in commands:
-        _print("Usage: python see.py [init|start|collect|paste|import-response|preview-patch|plan|apply|test|next|report|status|dashboard]")
+        _print("Usage: python see.py [init|start|collect|paste|import-response|preview-patch|plan|apply|test|next|report|status|snapshot|dashboard]")
         return 2
     if argv[1] == "start" and len(argv) < 3:
         _print('Usage: python see.py start "task description"')

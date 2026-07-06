@@ -4,7 +4,11 @@ from pathlib import Path
 
 from .text_utils import read_text, round_name
 
-ASK_TAIL = """Please output only a unified diff patch.
+ASK_TAIL = """Please provide a directly importable Markdown file named model_response.md when your interface supports file delivery.
+model_response.md must contain the unified diff patch as its main content.
+The user should be able to run: python see.py import-response model_response.md
+
+If your interface cannot create files, output only a unified diff patch that the user can save as model_response.md.
 Do not output explanations.
 Do not output complete files.
 Do not modify unrelated files.
@@ -12,6 +16,29 @@ Do not skip tests.
 Do not remove existing functionality.
 Do not modify .env, keys, cookies, or tokens.
 Do not modify .see/runs history.
+The patch should create or update a root-level response.md file.
+response.md is the human synchronization note for this model response.
+Replace response.md with the current response summary; do not append old round history.
+Do not output response.md as a separate Markdown block outside the patch.
+Do not require a visible diff code block before the patch.
+If the user wants to inspect the actual patch, they can open 04_response_patch.diff.
+
+response.md should include:
+
+# response.md
+
+## Context Recovery Summary
+
+## Patch Summary
+
+## Files Changed
+
+## Tests / Not Run
+
+## Risks
+
+## Next Steps
+
 If information is insufficient, make only the smallest safe patch.
 """
 
@@ -52,7 +79,7 @@ Current failure log and evidence are below.
 Fix only the current failure.
 Do not perform large refactors.
 Do not roll back unrelated changes.
-Continue to output only a unified diff patch.
+Continue to provide a directly importable model_response.md file when supported, and include the current response.md update inside the patch.
 
 {previous}
 """
@@ -75,7 +102,7 @@ Round {round_number:03d}
 - No model API integration.
 - No browser automation.
 - Do not modify .see/runs history.
-- Output only a unified diff patch.
+- Provide a directly importable model_response.md file when supported; otherwise output a unified diff patch.
 - Keep Windows compatibility.
 - Use pathlib for paths.
 - Write files with utf-8.
